@@ -4,6 +4,7 @@ use crate::{
     Ink, Print, Shelf, Studio, action,
     connected_asset::Identity,
     label,
+    reference_notes::ReferenceNote,
     workspace::{AssetId, WorkspaceId},
 };
 
@@ -30,6 +31,16 @@ enum DraftKind {
 }
 
 impl DraftAsset {
+    pub(crate) fn of(print: &Print) -> Self {
+        if let Some(identity) = print.connected() {
+            return Self::hosted(identity.clone(), print.id().clone());
+        }
+        print.path().map_or_else(
+            || Self::bundled(print.filename.clone(), print.id().clone()),
+            |path| Self::linked(path.to_path_buf(), print.id().clone()),
+        )
+    }
+
     fn bundled(name: String, id: AssetId) -> Self {
         Self {
             id,
@@ -58,6 +69,8 @@ pub(crate) struct Workspace {
     cleared_text: Option<String>,
     pub library: Vec<crate::local::Reference>,
     pub shortlist: Vec<DraftAsset>,
+    #[serde(default)]
+    pub references: Vec<ReferenceNote>,
     /// persists in the local snapshot and scopes every agent write
     #[serde(default)]
     pub workspace_id: WorkspaceId,
@@ -77,6 +90,7 @@ pub(crate) struct Store {
     pub loaded: Option<Workspace>,
     pub workspace_id: WorkspaceId,
     cleared_text: Option<String>,
+    pub references: Vec<ReferenceNote>,
     state: SaveState,
 }
 
@@ -99,6 +113,10 @@ impl Store {
             }
         }
         let cleared_text = loaded.as_ref().and_then(|saved| saved.cleared_text.clone());
+        let references = loaded
+            .as_ref()
+            .map(|saved| saved.references.clone())
+            .unwrap_or_default();
         let state = if loaded.is_some() || prefs.contains("draft") {
             SaveState::Saved
         } else {
@@ -109,6 +127,7 @@ impl Store {
             loaded,
             workspace_id,
             cleared_text,
+            references,
             state,
         }
     }
@@ -191,6 +210,20 @@ pub(crate) fn restore_bundled(studio: &mut Studio) -> bool {
                 .push(Print::locked(identity.clone(), entry.id.clone()));
         }
     }
+    for note in &mut studio.working.references {
+        for entry in std::iter::once(&mut note.asset).chain(note.comparison.iter_mut()) {
+            if let DraftKind::Hosted(identity) = &entry.kind {
+                let id = identity.id(&studio.working.workspace_id);
+                migrated |= entry.id != id;
+                entry.id = id;
+                if !studio.assets.iter().any(|print| print.id() == &entry.id) {
+                    studio
+                        .assets
+                        .push(Print::locked(identity.clone(), entry.id.clone()));
+                }
+            }
+        }
+    }
     for entry in &mut entries {
         if entry.id.is_empty()
             && let Some(index) = resolve_one(&studio.assets, entry)
@@ -252,22 +285,21 @@ pub(crate) fn persist(studio: &mut Studio) -> bool {
     let shortlist = studio
         .draft_shortlist
         .iter()
-        .filter_map(|&index| {
-            let print = studio.assets.get(index)?;
-            if let Some(identity) = print.connected() {
-                return Some(DraftAsset::hosted(identity.clone(), print.id().clone()));
-            }
-            Some(print.path().map_or_else(
-                || DraftAsset::bundled(print.filename.clone(), print.id().clone()),
-                |path| DraftAsset::linked(path.to_path_buf(), print.id().clone()),
-            ))
-        })
+        .filter_map(|&index| studio.assets.get(index).map(DraftAsset::of))
         .collect();
+    for note in &mut studio.working.references {
+        for reference in std::iter::once(&mut note.asset).chain(note.comparison.iter_mut()) {
+            if let Some(index) = resolve_one(&studio.assets, reference) {
+                *reference = DraftAsset::of(&studio.assets[index]);
+            }
+        }
+    }
     studio.working.write(&Workspace {
         text: studio.draft.text.clone(),
         cleared_text: studio.working.cleared_text.clone(),
         library,
         shortlist,
+        references: studio.working.references.clone(),
         workspace_id: studio.working.workspace_id.clone(),
     })
 }
@@ -341,7 +373,7 @@ pub(crate) fn forget_asset(studio: &mut Studio, index: usize) -> bool {
     kept
 }
 
-fn open(studio: &mut Studio, index: usize, tx: &mut Tx) {
+pub(crate) fn open(studio: &mut Studio, index: usize, tx: &mut Tx) {
     // Hosted prints (live or locked placeholders) are opened through the
     // connected handoff. It owns the available/full and reconnect status.
     if studio
@@ -410,6 +442,7 @@ pub(crate) fn shortlist(studio: &Studio, ink: Ink) -> El {
             list = list.child(shortlist_row(print, index, ink));
         }
     }
+    list = list.children(crate::reference_notes::draft_list(studio, ink));
     col()
         .w_full()
         .grow(1.0)

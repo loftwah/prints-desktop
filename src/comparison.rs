@@ -1,6 +1,6 @@
-use rune::{El, Tx, col, el, row};
+use rune::{El, SurfaceFit, Tx, col, el, row};
 
-use crate::{Ink, Print, Screen, Studio, action, label, viewer};
+use crate::{Ink, Print, Screen, Studio, action, label, photo, reference_notes, viewer};
 
 pub(crate) const CAMPAIGN_PRINTS: [&str; 2] =
     ["higher-than-before.jpg", "higher-than-before-poster.jpg"];
@@ -13,6 +13,8 @@ pub(crate) enum Pair {
 
 pub(crate) fn start(s: &mut Studio, pair: Pair) {
     s.viewer.reset();
+    s.comparison_square = false;
+    s.reference_editor = None;
     s.comparison_return = None;
     s.screen = Screen::Compare(pair);
 }
@@ -27,14 +29,15 @@ fn open(s: &mut Studio, tx: &mut Tx, pair: Pair) {
 }
 
 pub(crate) fn return_to_workspace(s: &mut Studio, tx: &mut Tx) {
+    s.reference_editor = None;
     if let Some(origin) = s.comparison_return.take() {
         s.screen = origin;
         s.viewer.reset();
         tx.focus(
-            if origin == Screen::Preview {
-                "compare-local"
-            } else {
-                "hosted-full-view"
+            match origin {
+                Screen::Preview => "compare-local",
+                Screen::Draft => "draft-input",
+                _ => "hosted-full-view",
             },
             tx.by_keys() || tx.focus_visible(),
         );
@@ -140,6 +143,20 @@ pub(crate) fn control(s: &Studio, asset: &Print, p: Ink) -> Option<El> {
 }
 
 fn panel(s: &Studio, asset: &Print, title: &str, p: Ink, pane: usize) -> El {
+    if s.comparison_square {
+        return el().grow(1.0).min_w(0.0).shrink().center().child(
+            col()
+                .gap(8.0)
+                .items_center()
+                .child(label(title, 17.0, 650.0, p.primary).truncate())
+                .child(
+                    el().w(180.0)
+                        .h(180.0)
+                        .child(photo(s, asset, SurfaceFit::Fill, p)),
+                )
+                .child(reference_notes::control(s, asset, pane, p)),
+        );
+    }
     col()
         .grow(1.0)
         .shrink()
@@ -153,7 +170,19 @@ fn panel(s: &Studio, asset: &Print, title: &str, p: Ink, pane: usize) -> El {
             p,
             pane,
         )))
-        .child(label(&asset.filename, 12.0, 500.0, p.muted).truncate_middle())
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    label(&asset.filename, 12.0, 500.0, p.muted)
+                        .grow(1.0)
+                        .shrink()
+                        .truncate_middle(),
+                )
+                .child(reference_notes::control(s, asset, pane, p)),
+        )
 }
 
 pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
@@ -214,14 +243,37 @@ pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
                         .min_w(0.0)
                         .truncate(),
                 )
-                .child(viewer::controls(&s.viewer, p, s.viewer.active(), true))
+                .children(
+                    (!s.comparison_square)
+                        .then(|| viewer::controls(&s.viewer, p, s.viewer.active(), true)),
+                )
+                .child(action(
+                    "compare-square",
+                    if s.comparison_square {
+                        "Full view"
+                    } else {
+                        "Square crop"
+                    },
+                    p,
+                    s.comparison_square,
+                    |s, _| s.comparison_square = !s.comparison_square,
+                ))
                 .child(action(
                     "close-comparison",
-                    "Back to contact sheet",
+                    if s.comparison_return == Some(Screen::Draft) {
+                        "Back to draft"
+                    } else {
+                        "Back to contact sheet"
+                    },
                     p,
                     false,
                     return_to_workspace,
                 )),
         )
+        .children(
+            s.comparison_square
+                .then(|| label("180 × 180 point centre crop", 13.0, 500.0, p.muted)),
+        )
         .child(panels)
+        .children(reference_notes::panel(s, p))
 }

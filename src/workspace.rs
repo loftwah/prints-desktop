@@ -22,6 +22,37 @@ pub(crate) const MAX_PAGE: usize = 300;
 const MAX_COMMAND_BYTES: usize = 16_000;
 const MAX_SEEN_COMMANDS: usize = 64;
 const MAX_REASON_CHARS: usize = 240;
+const REFERENCE_PAGE: usize = 10;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReferenceDisposition {
+    Candidate,
+    Selected,
+    Rejected,
+}
+
+impl ReferenceDisposition {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Candidate => "Candidate",
+            Self::Selected => "Selected",
+            Self::Rejected => "Rejected",
+        }
+    }
+}
+
+/// Opaque references and deliberate draft notes, with no source locators.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct ReferenceView {
+    pub asset: AssetId,
+    pub comparison: [AssetId; 2],
+    pub disposition: ReferenceDisposition,
+    pub purpose: String,
+    pub reason: String,
+    pub agent_suggestion: Option<String>,
+    pub suggestion_needs_review: bool,
+}
 
 /// Opaque identity for one image. Never a path or a filename: bundled artwork
 /// uses a namespaced public constant, imported artwork gets a fresh random
@@ -317,6 +348,16 @@ pub(crate) enum Request {
     Read {
         limit: Option<usize>,
     },
+    ReadReferenceNotes {
+        offset: Option<usize>,
+    },
+    RecordReferenceSuggestion {
+        asset: AssetId,
+        compared_with: AssetId,
+        text: String,
+        #[serde(with = "revision_wire")]
+        expected_revision: u64,
+    },
     Select {
         asset: AssetId,
         #[serde(with = "revision_wire")]
@@ -351,19 +392,24 @@ pub(crate) enum Request {
 
 impl Request {
     fn is_write(&self) -> bool {
-        !matches!(self, Self::Discover {} | Self::Read { .. })
+        !matches!(
+            self,
+            Self::Discover {} | Self::Read { .. } | Self::ReadReferenceNotes { .. }
+        )
     }
 }
 
-pub(crate) const OPERATIONS: [&str; 8] = [
+pub(crate) const OPERATIONS: [&str; 10] = [
     "discover",
     "read",
+    "read_reference_notes",
     "select",
     "compare",
     "edit_brief",
     "keep",
     "remove",
     "reopen_handoff",
+    "record_reference_suggestion",
 ];
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -413,6 +459,14 @@ pub(crate) enum ResultPayload {
         assets: Vec<AssetView>,
         has_more: bool,
     },
+    ReadReferenceNotes {
+        notes: Vec<ReferenceView>,
+        next_offset: Option<usize>,
+    },
+    RecordReferenceSuggestion {
+        asset: AssetId,
+        compared_with: AssetId,
+    },
     Select {
         asset: AssetId,
     },
@@ -437,6 +491,8 @@ pub(crate) enum Fault {
     NotFound,
     Limit,
     Unavailable,
+    NoReferenceNote,
+    ReferenceSaveFailed,
 }
 
 impl Fault {
@@ -445,6 +501,10 @@ impl Fault {
             Self::NotFound => "That image is not in this workspace.",
             Self::Limit => "The workspace limit was reached.",
             Self::Unavailable => "That image is not available here.",
+            Self::NoReferenceNote => "Save notes for this comparison in Prints first.",
+            Self::ReferenceSaveFailed => {
+                "Couldn’t save the note on this device. Check the draft and retry."
+            }
         }
     }
 }
@@ -464,6 +524,13 @@ pub(crate) trait Surface {
     fn revision(&self) -> u64;
     fn snapshot(&self, limit: usize) -> BriefSnapshot;
     fn asset(&self, id: &AssetId) -> Option<AssetView>;
+    fn reference_notes(&self, offset: usize, limit: usize) -> Vec<ReferenceView>;
+    fn record_reference_suggestion(
+        &mut self,
+        id: &AssetId,
+        compared_with: &AssetId,
+        text: String,
+    ) -> Result<Change, Fault>;
     fn select(&mut self, id: &AssetId) -> Result<Change, Fault>;
     fn compare(&mut self, first: &AssetId, second: &AssetId) -> Result<Change, Fault>;
     fn edit_brief(&mut self, text: String) -> Result<Change, Fault>;
@@ -569,7 +636,11 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
                     mode: mode.expect("read access was checked"),
                     operations: OPERATIONS
                         .iter()
-                        .take(if mode == Some(AccessMode::Edit) { 8 } else { 2 })
+                        .take(if mode == Some(AccessMode::Edit) {
+                            OPERATIONS.len()
+                        } else {
+                            3
+                        })
                         .map(|name| (*name).into())
                         .collect(),
                 },
@@ -589,6 +660,22 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
                         has_more: snapshot.has_more,
                     }
                 }
+                Request::ReadReferenceNotes { offset } => {
+                    let offset = offset.unwrap_or(0);
+                    let mut notes = surface.reference_notes(offset, REFERENCE_PAGE + 1);
+                    let next_offset = (notes.len() > REFERENCE_PAGE)
+                        .then(|| offset.saturating_add(REFERENCE_PAGE));
+                    notes.truncate(REFERENCE_PAGE);
+                    ResultPayload::ReadReferenceNotes { notes, next_offset }
+                }
+                Request::RecordReferenceSuggestion {
+                    asset,
+                    compared_with,
+                    ..
+                } => ResultPayload::RecordReferenceSuggestion {
+                    asset: asset.clone(),
+                    compared_with: compared_with.clone(),
+                },
                 Request::Select { asset, .. } => ResultPayload::Select {
                     asset: asset.clone(),
                 },
@@ -637,8 +724,11 @@ fn expected_revision(request: &Request) -> u64 {
         | Request::Remove {
             expected_revision, ..
         }
+        | Request::RecordReferenceSuggestion {
+            expected_revision, ..
+        }
         | Request::ReopenHandoff { expected_revision } => *expected_revision,
-        Request::Discover {} | Request::Read { .. } => 0,
+        Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => 0,
     }
 }
 
@@ -653,7 +743,31 @@ fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
         Ok(())
     };
     match request {
-        Request::Discover {} => Ok(()),
+        Request::Discover {} | Request::ReadReferenceNotes { .. } => Ok(()),
+        Request::RecordReferenceSuggestion {
+            asset,
+            compared_with,
+            text,
+            ..
+        } => {
+            known(asset)?;
+            if !valid_id(compared_with.as_str()) || asset == compared_with {
+                return Err(invalid(
+                    "Use two different image IDs from the reference note.",
+                ));
+            }
+            if text.trim().is_empty()
+                || text.chars().count() > crate::reference_notes::MAX_REASON
+                || text
+                    .chars()
+                    .any(|c| c.is_control() && c != '\n' && c != '\t')
+            {
+                return Err(invalid(
+                    "Use 1 to 500 characters for a reference suggestion.",
+                ));
+            }
+            Ok(())
+        }
         Request::Read { limit } => {
             if limit.is_some_and(|limit| limit == 0 || limit > MAX_PAGE) {
                 Err(invalid("Read limit must be between 1 and 300."))
@@ -691,7 +805,15 @@ fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
 
 fn execute<S: Surface>(surface: &mut S, request: &Request) -> Result<Change, Fault> {
     let change = match request {
-        Request::Discover {} | Request::Read { .. } => Change::Applied,
+        Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => {
+            Change::Applied
+        }
+        Request::RecordReferenceSuggestion {
+            asset,
+            compared_with,
+            text,
+            ..
+        } => surface.record_reference_suggestion(asset, compared_with, text.clone())?,
         Request::Select { asset, .. } => surface.select(asset)?,
         Request::Compare { first, second, .. } => surface.compare(first, second)?,
         Request::EditBrief { text, .. } => surface.edit_brief(text.clone())?,
@@ -707,7 +829,10 @@ fn execute<S: Surface>(surface: &mut S, request: &Request) -> Result<Change, Fau
             Request::Keep { .. } => "Agent kept an image with the draft.",
             Request::Remove { .. } => "Agent removed an image from the draft.",
             Request::ReopenHandoff { .. } => "Agent reopened the handoff.",
-            Request::Discover {} | Request::Read { .. } => unreachable!(),
+            Request::RecordReferenceSuggestion { .. } => "Agent saved a reference suggestion.",
+            Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => {
+                unreachable!()
+            }
         };
         surface.note_write(message);
     }
@@ -821,6 +946,17 @@ mod tests {
                 assets: self.assets.iter().take(limit).cloned().collect(),
                 has_more: self.assets.len() > limit,
             }
+        }
+        fn reference_notes(&self, _offset: usize, _limit: usize) -> Vec<ReferenceView> {
+            Vec::new()
+        }
+        fn record_reference_suggestion(
+            &mut self,
+            _id: &AssetId,
+            _compared_with: &AssetId,
+            _text: String,
+        ) -> Result<Change, Fault> {
+            Err(Fault::NoReferenceNote)
         }
         fn asset(&self, id: &AssetId) -> Option<AssetView> {
             self.assets.iter().find(|asset| asset.id == *id).cloned()

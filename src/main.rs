@@ -19,6 +19,7 @@ mod hosted;
 mod local;
 mod local_images;
 mod navigation;
+mod reference_notes;
 mod tooling_mode;
 mod viewer;
 mod workspace;
@@ -305,6 +306,8 @@ struct Studio {
     selected: Option<usize>,
     comparison_first: Option<AssetId>,
     comparison_return: Option<Screen>,
+    comparison_square: bool,
+    reference_editor: Option<reference_notes::Editor>,
     human_edits: u64,
     ids_migrated: bool,
     agent: AgentAccess,
@@ -370,6 +373,8 @@ impl Studio {
             selected: Some(AFTERLIGHT.len()),
             comparison_first: None,
             comparison_return: None,
+            comparison_square: false,
+            reference_editor: None,
             human_edits: 0,
             ids_migrated: false,
             agent: AgentAccess::off(working.workspace_id.clone()),
@@ -561,6 +566,7 @@ impl Studio {
                     && !asset.available()
                     && !protected(index, asset)
                     && !self.draft_shortlist.contains(&index)
+                    && !self.has_reference(asset.id())
             })
         });
         let index = if let Some(index) = index {
@@ -1138,6 +1144,13 @@ impl Studio {
         }
     }
 
+    fn has_reference(&self, id: &AssetId) -> bool {
+        self.working
+            .references
+            .iter()
+            .any(|note| note.comparison.iter().any(|reference| &reference.id == id))
+    }
+
     fn asset_view(&self, index: usize, print: &Print) -> Option<workspace::AssetView> {
         let selected = self.selected == Some(index);
         let in_brief = self.draft_shortlist.contains(&index);
@@ -1146,7 +1159,11 @@ impl Studio {
             || active_pair.is_some_and(|[first, _]| first == index);
         let compare_second = active_pair.is_some_and(|[_, second]| second == index);
         if (print.path().is_some() || print.connected().is_some())
-            && !(selected || in_brief || compare_first || compare_second)
+            && !(selected
+                || in_brief
+                || compare_first
+                || compare_second
+                || self.has_reference(print.id()))
         {
             return None;
         }
@@ -1281,6 +1298,45 @@ impl Surface for Studio {
             assets,
             has_more: permitted.next().is_some(),
         }
+    }
+
+    fn reference_notes(&self, offset: usize, limit: usize) -> Vec<workspace::ReferenceView> {
+        self.working
+            .references
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .map(reference_notes::ReferenceNote::view)
+            .collect()
+    }
+
+    fn record_reference_suggestion(
+        &mut self,
+        id: &AssetId,
+        compared_with: &AssetId,
+        text: String,
+    ) -> Result<workspace::Change, Fault> {
+        let index = self
+            .working
+            .references
+            .iter()
+            .position(|note| note.matches(id, compared_with))
+            .ok_or(Fault::NoReferenceNote)?;
+        let note = &mut self.working.references[index];
+        if !note.suggestion_needs_review && note.agent_suggestion.as_deref() == Some(&text) {
+            return Ok(workspace::Change::Unchanged(
+                "That suggestion is already saved.",
+            ));
+        }
+        let original = note.clone();
+        note.agent_suggestion = Some(text);
+        note.suggestion_needs_review = false;
+        if !draft::persist(self) {
+            self.working.references[index] = original;
+            return Err(Fault::ReferenceSaveFailed);
+        }
+        self.touch();
+        Ok(workspace::Change::Applied)
     }
 
     fn asset(&self, id: &AssetId) -> Option<workspace::AssetView> {
@@ -2575,7 +2631,7 @@ fn agent_panel(s: &Studio, p: Ink) -> El {
         .child(label("Agent access", 36.0, 650.0, p.primary))
         .child(
             label(
-                "Share the brief, the archive and your selected or shortlisted local references with a local agent.",
+                "Share the brief, comparison notes, the archive and permitted local references with a local agent.",
                 14.0,
                 450.0,
                 p.muted,
@@ -2695,6 +2751,9 @@ fn keyboard(s: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
         {
             s.clear_search();
             tx.blur();
+        }
+        Key::Escape if matches!(s.screen, Screen::Compare(_)) && s.reference_editor.is_some() => {
+            reference_notes::close(s, tx);
         }
         Key::Escape if matches!(s.screen, Screen::Compare(_)) => {
             comparison::return_to_workspace(s, tx);

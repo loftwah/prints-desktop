@@ -1,8 +1,8 @@
 # Work with a local agent in Prints
 
-Open **Agent access** in the running app. **Enable read access** lets your chosen local agent read the brief and permitted image metadata. **Enable edit access** also lets it work on that brief, shortlist, selection and comparison. The grant covers this workspace. Use **Copy grant path** and share the resulting local path with the client you want to use. Keep the grant file private. Changing the access mode, revoking access or closing Prints ends that grant.
+Open **Agent access** in the running app. **Enable read access** lets your chosen local agent read the brief, saved comparison notes and permitted image metadata. **Enable edit access** also lets it work on that brief, shortlist, selection and comparison, and save its own attributed suggestions. The grant covers this workspace. Use **Copy grant path** and share the resulting local path with the client you want to use. Keep the grant file private. Changing the access mode, revoking access or closing Prints ends that grant.
 
-The archive is available to the agent. Linked artwork is visible when it is selected, shortlisted or in the comparison. The agent receives stable IDs and display titles. Exporting an original stays a deliberate action in the app.
+The archive is available to the agent. Linked artwork is visible when it is selected, shortlisted, in the active comparison or explicitly retained with a draft’s comparison notes. The agent receives stable IDs and display titles. Exporting an original stays a deliberate action in the app.
 
 ## Use the packaged command
 
@@ -27,6 +27,16 @@ An edit uses a fresh command ID, the exact revision from the last read and an as
 The supported edits are `select`, `compare`, `edit_brief`, `keep`, `remove` and `reopen_handoff`. Select, keep and remove take an `asset` ID. Compare takes `first` and `second` IDs. The reopen operation returns to the draft in the running workspace. Select a known asset ID to return to it after reopening and granting access to the same workspace.
 
 Read again after a conflict and ask before replacing a human edit. Reuse the same command ID only when retrying the same request. If a command result is uncertain, read the workspace to see what landed. Results describe the state of the running app. An accepted edit may report a failed local save. The native draft remains available to retry.
+
+## Use retained comparison notes
+
+Discover `read_reference_notes` to recover the exact saved human reason, optional purpose, disposition and ordered pair IDs. Read with an optional `offset` and follow `next_offset` until it is empty. IDs remain opaque. Use the current response revision and the specific pair to save an agent suggestion.
+
+```json
+{"id":"reference-3","request":{"op":"record_reference_suggestion","asset":"bundled:archive:higher-than-before.jpg","compared_with":"bundled:archive:higher-than-before-poster.jpg","expected_revision":"42","text":"Use the square cover for the album tile."}}
+```
+
+A suggestion requires edit access and an existing comparison note. The reason and disposition are controlled in the app. If a creator edits them, the older suggestion is marked for review. A suggestion cannot select an original or export a file. Use `select` with the chosen source ID and leave export to the creator.
 
 ## Inspect the packaged UI
 
