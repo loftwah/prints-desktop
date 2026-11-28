@@ -4,15 +4,15 @@
 
 **TL;DR** · Drop in a few exports or AI variants, compare them side by side and take the exact original with you. Prints works offline without an account. Connect your own Oyster library to browse and export generated work.
 
-[Try the browser demo](https://prints.loftwah.com/#afterlight) · [Download the desktop preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) · [Contribute](CONTRIBUTING.md)
+[Try the browser demo](https://prints.loftwah.com/#afterlight) · [Download the desktop preview](#get-the-preview) · [Contribute](CONTRIBUTING.md)
 
 ## Quickstarts
 
-- **Desktop.** [Download the matching archive](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) and [open Prints](https://prints.loftwah.com/guide#install). In **Creative Archive**, pick **Higher Than Before**, choose **Compare formats**, then return to the contact sheet and choose **Export original**.
+- **Desktop.** [Download the matching archive](#get-the-preview) and [open Prints](https://prints.loftwah.com/guide#install). In **Creative Archive**, pick **Higher Than Before**, choose **Compare formats**, then return to the contact sheet and choose **Export original**.
 - **Build from GitHub.** Install [Rust with rustup](https://rustup.rs/) and check the [platform prerequisites](CONTRIBUTING.md#platform-setup). Clone the release tag and run the locked build.
 
   ```sh
-  git clone --branch v0.6.1 --depth 1 https://github.com/loftwah/prints-desktop.git
+  git clone --branch v0.6.2 --depth 1 https://github.com/loftwah/prints-desktop.git
   cd prints-desktop
   cargo run --locked
   ```
@@ -29,7 +29,7 @@
 | --- | --- |
 | **See what the UI does** | Open the [creative archive in your browser](https://prints.loftwah.com/#archive). Follow the [native walkthrough](https://prints.loftwah.com/#walkthrough) to compare **Higher Than Before** and export an original. |
 | **Work offline** | Download the preview and drop up to 300 JPEG, PNG or WebP originals into the workspace. Choose **Set first image**, select another original and choose **Compare images**. The offline library needs no account, wallet, token, or model credits. |
-| **Resume a draft** | Choose **Keep with draft** in each image’s details. Open **Prompt draft** and write your brief. Prints saves it with the shortlist as you work. |
+| **Resume a draft** | Choose **Keep with draft** in each image’s details. Open **Prompt draft** and write your brief. Prints saves the brief and shortlist as you work. In a comparison, use **Reference notes** to record why you kept or rejected a print. **Prompt draft** takes you back to the same pair or the selected print. |
 | **Browse an Oyster library in the app** | Open **Connect Prints** and use a scoped App key for your installation. [Desktop connection steps](docs/oyster.md) |
 | **Use Shiitake** | Open Shiitake in your project folder and give it the release art brief below. For your first tool call, use your own authorised Fungi Team or Oyster connection. [Shiitake terminal guide](https://docs.fungi.computer/guides/use-the-terminal) |
 | **Build with AI** | Start with one brief and one target size. Create through web Prints, then inspect the resulting file in the desktop app. [Open Prints and choose a prompt](https://prints.loftwah.com/) |
@@ -69,7 +69,7 @@ recovers the most recent cleared brief, including after reopening.
 
 ## Get the preview
 
-Get the archives, SHA-256 checksums and platform verification details from the [v0.6.1 release](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1).
+Get the [v0.6.2 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.2) for comparison notes or the [v0.6.1 Linux and Windows archives](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1). Each release includes SHA-256 checksums and platform evidence.
 
 | Platform | Run it | Verified |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ Get the archives, SHA-256 checksums and platform verification details from the [
 | **Linux** · x64 or ARM64 | Extract the tarball and run `prints-desktop` in a graphical session. [Runtime prerequisites](CONTRIBUTING.md#platform-setup) | See the release for Debian graphical verification and x64 translation coverage. |
 | **Windows** · x64 | Extract the ZIP and open `Prints Desktop.exe`. | Unsigned x64 cross-build. Archive and embedded source checks passed. A Windows desktop launch is unverified. |
 
-If Gatekeeper blocks the Mac ZIP, build the `v0.6.1` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
+If Gatekeeper blocks the Mac ZIP, build the `v0.6.2` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
 
 [Windows desktop verification](https://github.com/loftwah/prints-desktop/issues/7) · [Public download counts](https://prints.loftwah.com/downloads) · [v0.4.1 benchmark baseline](docs/preview-benchmark.md)
 
