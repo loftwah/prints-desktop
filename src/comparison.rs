@@ -288,7 +288,20 @@ pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
                         false,
                         crate::comparison_handoff::save,
                     ))
-                    .child(label(&s.status, 12.0, 500.0, p.muted).wrap())
+                    .child(
+                        col()
+                            .gap(4.0)
+                            .child(
+                                label(
+                                    "Includes your full prompt draft and this pair’s notes.",
+                                    12.0,
+                                    500.0,
+                                    p.muted,
+                                )
+                                .wrap(),
+                            )
+                            .child(label(&s.status, 12.0, 500.0, p.muted).wrap()),
+                    )
             }),
         )
 }
