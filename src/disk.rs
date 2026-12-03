@@ -15,7 +15,7 @@ impl OriginalWrite {
     pub(crate) fn start(path: PathBuf, bytes: Arc<[u8]>, wake: Option<Waker>) -> io::Result<Self> {
         let (send, result) = mpsc::channel();
         let worker = thread::Builder::new().spawn(move || {
-            let written = write_original(&path, &bytes).map(|()| path);
+            let written = write_atomic(&path, &bytes).map(|()| path);
             let _ = send.send(written);
             if let Some(wake) = wake {
                 wake();
@@ -54,7 +54,7 @@ impl Drop for OriginalWrite {
     }
 }
 
-fn write_original(path: &Path, bytes: &[u8]) -> io::Result<()> {
+fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let identifier = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()

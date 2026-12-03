@@ -276,4 +276,19 @@ pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
         )
         .child(panels)
         .children(reference_notes::panel(s, p))
+        .children(
+            (s.reference_editor.is_none() && crate::comparison_handoff::supported(s)).then(|| {
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .child(action(
+                        "save-comparison-handoff",
+                        "Save comparison handoff",
+                        p,
+                        false,
+                        crate::comparison_handoff::save,
+                    ))
+                    .child(label(&s.status, 12.0, 500.0, p.muted).wrap())
+            }),
+        )
 }

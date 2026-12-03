@@ -38,6 +38,15 @@ Discover `read_reference_notes` to recover the exact saved human reason, optiona
 
 A suggestion requires edit access and an existing comparison note. The reason and disposition are controlled in the app. If a creator edits them, the older suggestion is marked for review. A suggestion cannot select an original or export a file. Use `select` with the chosen source ID and leave export to the creator.
 
+## Hand a bundled comparison to another workspace
+
+Save a reference note, then choose **Save comparison handoff**. The JSON holds
+this brief, the pair’s saved reasons and suggestions, the chosen print and
+the crop. Share it with the editor you choose. They can use **Open comparison
+handoff** in **Prompt draft**. Prints matches the exact originals in the
+recipient’s bundled archive. A different brief or existing notes for the pair
+stop the import.
+
 ## Inspect the packaged UI
 
 The packaged binary supports the Rune screenshot and element-tree commands. Use a new or empty dedicated directory if the replay needs to reopen the same state.

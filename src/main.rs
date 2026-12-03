@@ -10,6 +10,7 @@ use std::sync::Arc;
 mod agent_bridge;
 mod archive;
 mod comparison;
+mod comparison_handoff;
 mod connected_asset;
 use connected_asset::{Identity, Provenance};
 mod disk;
@@ -297,6 +298,7 @@ enum LocalExport {
     Idle,
     ChooseDestination,
     WriteOriginal(OriginalWrite),
+    WriteHandoff(OriginalWrite),
 }
 
 struct Studio {
@@ -1824,17 +1826,24 @@ fn poll(s: &mut Studio, time: f64, tx: &mut Tx) -> bool {
         agent_updated = true;
     }
     let changed = hosted_updated || imported || images_updated || draft_updated || agent_updated;
-    let LocalExport::WriteOriginal(write) = &s.local_export else {
-        return changed;
+    let (write, success, failure) = match &s.local_export {
+        LocalExport::WriteOriginal(write) => (
+            write,
+            "Original exported.",
+            "The original could not be saved. Try another folder.",
+        ),
+        LocalExport::WriteHandoff(write) => (
+            write,
+            "Handoff saved with this brief and the pair’s notes.",
+            "Couldn’t write the handoff. Try another folder.",
+        ),
+        _ => return changed,
     };
     let Some(result) = write.take() else {
         return changed;
     };
     s.local_export = LocalExport::Idle;
-    s.status = match result {
-        Ok(_) => "Original exported.".into(),
-        Err(_) => "The original could not be saved. Try another folder.".into(),
-    };
+    s.status = if result.is_ok() { success } else { failure }.into();
     true
 }
 
@@ -1845,6 +1854,9 @@ fn export_action(s: &Studio, key: &'static str, p: Ink) -> El {
             label("Choose where to save the original…", 12.0, 500.0, p.muted).wrap()
         }
         LocalExport::WriteOriginal(_) => label("Writing original…", 12.0, 500.0, p.muted).wrap(),
+        LocalExport::WriteHandoff(_) => {
+            label("Writing comparison handoff…", 12.0, 500.0, p.muted).wrap()
+        }
     }
 }
 
@@ -2705,7 +2717,19 @@ fn drafting(s: &Studio, p: Ink) -> El {
                 .children(draft::restore_control(s, p))
                 .child(label(&s.status, 12.0, 500.0, p.muted).wrap()),
         )
-        .child(label(s.working.status(), 12.0, 500.0, p.muted).wrap())
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(action(
+                    "open-comparison-handoff",
+                    "Open comparison handoff",
+                    p,
+                    false,
+                    comparison_handoff::open,
+                ))
+                .child(label(s.working.status(), 12.0, 500.0, p.muted).wrap()),
+        )
         .child(draft::shortlist(s, p))
 }
 

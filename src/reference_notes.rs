@@ -7,7 +7,7 @@ use crate::{
     workspace::{AssetId, ReferenceDisposition, ReferenceView},
 };
 
-const MAX_PURPOSE: usize = 100;
+pub(crate) const MAX_PURPOSE: usize = 100;
 pub(crate) const MAX_REASON: usize = 500;
 
 #[derive(Clone, serde::Deserialize, serde::Serialize)]
