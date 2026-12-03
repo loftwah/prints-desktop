@@ -32,14 +32,13 @@ def dialog(time, path):
 
 
 def replay(profile, steps):
-    actions = profile / "actions.json"
-    tree = profile / "tree.json"
+    actions = profile.parent / f"{profile.name}-actions.json"
+    tree = profile.parent / f"{profile.name}-tree.json"
     actions.write_text(json.dumps(steps))
     subprocess.run(
-        [str(BINARY), "--script", str(actions), "--tree", str(tree),
+        [str(BINARY), "--verify-profile", str(profile), "--script", str(actions), "--tree", str(tree),
          "--at", str(steps[-1]["t"] + 0.5), "--size", "940x660", "--settle", "--realtime"],
         check=True, timeout=20,
-        env={**os.environ, "PRINTS_REPLAY_PREFS": str(profile / "prefs.json")},
     )
     return tree.read_text()
 
@@ -51,9 +50,8 @@ def open_handoff(file):
 with TemporaryDirectory(prefix="prints-comparison-handoff-") as temporary:
     root = Path(temporary).resolve()
     author, recipient = root / "author", root / "recipient"
-    author.mkdir()
-    recipient.mkdir()
-    (author / "prefs.json").write_text(json.dumps({"draft": BRIEF}))
+    draft = replay(author, [tap(0.2, "draft"), tap(0.45, "draft-input"), paste(0.65, BRIEF)])
+    assert "Draft saved on this device" in draft
     file = root / "comparison.json"
     exported = replay(author, [
         tap(0.2, "compare-editions"), tap(0.4, "compare-square"),
@@ -69,7 +67,8 @@ with TemporaryDirectory(prefix="prints-comparison-handoff-") as temporary:
     assert [source["id"] for source in data["sources"]] == [COVER, POSTER]
     assert all(set(source) == {"id", "blake3"} and len(source["blake3"]) == 64 for source in data["sources"])
     assert data["selected_original"] == COVER and data["square_crop"]
-    assert data["brief"] == BRIEF and str(root) not in file.read_text()
+    assert data["brief"] == BRIEF, "The handoff did not carry the saved brief"
+    assert str(root) not in file.read_text(), "The handoff contains a local verification path"
     assert [(note["disposition"], note["reason"]) for note in data["notes"]] == [
         ("selected", KEEP), ("rejected", REJECT),
     ]
