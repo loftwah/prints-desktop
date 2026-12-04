@@ -1235,22 +1235,48 @@ impl Hosted {
         }
     }
 
+    fn catalogue(&self) -> Option<&Catalogue> {
+        self.library.as_ref().map(|library| &library.catalogue)
+    }
+
+    fn active_catalogue_failure(&self) -> Option<&Failure> {
+        match self.catalogue() {
+            Some(Catalogue::Failed(failure)) => Some(failure),
+            None => self
+                .last_catalogue_failure
+                .as_ref()
+                .filter(|failure| failure.unauthorized),
+            _ => None,
+        }
+    }
+
+    fn status_message(&self) -> &str {
+        if let Some(operation) = &self.operation {
+            operation.label()
+        } else if !self.status.is_empty() {
+            &self.status
+        } else {
+            self.active_catalogue_failure()
+                .map_or("", |failure| failure.message.as_str())
+        }
+    }
+
     /// Short, actionable next step drawn only from typed evidence.
     fn summary(&self) -> String {
-        if let Some(failure) = &self.last_catalogue_failure {
+        if let Some(failure) = self.active_catalogue_failure() {
             return format!("{} {}", failure.message, failure.recovery);
         }
         if let Some(failure) = &self.last_failure {
             return format!("{} {}", failure.message, failure.recovery);
         }
-        if let Some(library) = &self.library
-            && matches!(library.catalogue, Catalogue::Pending { .. })
-        {
-            return "Discovering models is optional. Browsing, preview and export stay available."
-                .into();
+        match self.catalogue() {
+            Some(Catalogue::Pending { .. }) => {
+                "Discovering models is optional. Browsing, preview and export stay available."
+            }
+            Some(Catalogue::Ready(_)) => "Model catalogue ready.",
+            _ => "No connection problem recorded. Review the report before pasting it into the bug form.",
         }
-        "No connection problem recorded. Review the report before pasting it into the bug form."
-            .into()
+        .into()
     }
 
     /// A deliberately local report. Every field is typed or fixed; no key,
@@ -1283,10 +1309,27 @@ impl Hosted {
         if let Some(fallback) = self.last_fallback {
             out.push_str(&format!("Compatibility fallback: {}\n", fallback.note()));
         }
+        let catalogue_status = match self.catalogue() {
+            Some(Catalogue::Ready(_)) => "ready",
+            Some(Catalogue::Pending { .. }) => "discovering models",
+            Some(Catalogue::Failed(_)) => "unavailable",
+            None => "not connected",
+        };
+        out.push_str(&format!("Model catalogue: {catalogue_status}\n"));
+        let active_catalogue_failure = self.active_catalogue_failure().is_some();
+        let catalogue_failure_label = if active_catalogue_failure {
+            "Catalogue failure"
+        } else {
+            "Earlier catalogue failure"
+        };
         let mut recorded = false;
-        for (label, failure) in [
-            ("Library failure", self.last_failure.as_ref()),
-            ("Catalogue failure", self.last_catalogue_failure.as_ref()),
+        for (label, failure, actionable) in [
+            ("Library failure", self.last_failure.as_ref(), true),
+            (
+                catalogue_failure_label,
+                self.last_catalogue_failure.as_ref(),
+                active_catalogue_failure,
+            ),
         ] {
             if let Some(failure) = failure {
                 recorded = true;
@@ -1304,7 +1347,9 @@ impl Hosted {
                     fallback,
                     diagnostic.code.as_deref().unwrap_or("none"),
                 ));
-                out.push_str(&format!("Next step: {}\n", failure.recovery));
+                if actionable {
+                    out.push_str(&format!("Next step: {}\n", failure.recovery));
+                }
             }
         }
         if !recorded {
@@ -1959,7 +2004,6 @@ fn apply_catalogue(s: &mut Studio, tx: &mut Tx, envelope: CatalogueEnvelope) {
                     tx.blur();
                 }
             }
-            h.status = failure.message;
         }
     }
 }
@@ -1993,11 +2037,7 @@ fn field(
 }
 
 fn status(h: &Hosted, p: Ink) -> El {
-    let message: &str = match &h.operation {
-        Some(operation) => operation.label(),
-        None => &h.status,
-    };
-    label(message, 13.0, 500.0, p.accent).wrap()
+    label(h.status_message(), 13.0, 500.0, p.accent).wrap()
 }
 
 /// Deliberate, local evidence. The same string shown for review is the one
@@ -2069,7 +2109,7 @@ pub(super) fn connection(s: &Studio, p: Ink) -> El {
     let title = col().gap(9.0)
         .child(label("Connect your Prints library", 34.0, 650.0, p.primary).wrap())
         .child(label("Open the library on your selected Oyster Computer. Afterlight stays available offline.", 15.0, 450.0, p.muted).wrap());
-    let title = if !h.status.is_empty() || (h.busy() && h.connected()) {
+    let title = if !h.status_message().is_empty() && (!h.busy() || h.connected()) {
         title.child(status(h, p))
     } else {
         title
@@ -2678,7 +2718,7 @@ mod tests {
 
     #[test]
     fn report_keeps_typed_fields_and_excludes_injected_values() {
-        let mut h = Hosted::new(&Prefs::memory());
+        let mut h = hosted_with_one_item();
         h.last_failure = Some(Failure::from_error(
             "connect",
             "listOutputs",
@@ -2689,13 +2729,15 @@ mod tests {
             37,
             Some(Fallback::RecursiveReadUnavailable),
         ));
-        h.last_catalogue_failure = Some(Failure::catalogue(
+        let catalogue_failure = Failure::catalogue(
             Error::Refused {
                 method: "listModels",
                 code: "not_granted".into(),
             },
             19,
-        ));
+        );
+        h.last_catalogue_failure = Some(catalogue_failure.clone());
+        h.library.as_mut().unwrap().catalogue = Catalogue::Failed(catalogue_failure);
         h.log_event(
             &pending("op-7"),
             Lane::Catalogue,
@@ -2727,6 +2769,49 @@ mod tests {
         // A catalogue failure stays in the summary even after the library read
         // it accompanied succeeded.
         assert!(h.summary().contains("media.generation"));
+    }
+
+    #[test]
+    fn catalogue_recovery_preserves_an_unrelated_status() {
+        let mut s = Studio::new();
+        s.hosted = hosted_with_one_item();
+        s.hosted.status = "Couldn't write the selected file.".into();
+        let mut tx = Tx::default();
+        let mut request = pending("op-catalogue-failed");
+        request.session = s.hosted.session;
+        s.hosted.catalogue_pending = Some(request.clone());
+        apply_catalogue(
+            &mut s,
+            &mut tx,
+            CatalogueEnvelope {
+                pending: request,
+                result: Err(Failure::catalogue(Error::Decode, 12)),
+            },
+        );
+        assert!(s.hosted.summary().contains("malformed"));
+        assert_eq!(
+            s.hosted.status_message(),
+            "Couldn't write the selected file."
+        );
+
+        let mut request = pending("op-catalogue-recovered");
+        request.session = s.hosted.session;
+        s.hosted.catalogue_pending = Some(request.clone());
+        s.hosted.library.as_mut().unwrap().catalogue = Catalogue::Pending { retry: 1 };
+        apply_catalogue(
+            &mut s,
+            &mut tx,
+            CatalogueEnvelope {
+                pending: request,
+                result: Ok(Vec::new()),
+            },
+        );
+        assert_eq!(s.hosted.summary(), "Model catalogue ready.");
+        assert_eq!(
+            s.hosted.status_message(),
+            "Couldn't write the selected file."
+        );
+        assert!(s.hosted.report().contains("Earlier catalogue failure"));
     }
 
     #[test]
