@@ -18,7 +18,10 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / ("prints-desktop.exe" if sys.platform == "win32" else "prints-desktop")
+DEFAULT_BINARY = ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / (
+    "prints-desktop.exe" if sys.platform == "win32" else "prints-desktop"
+)
+BINARY = Path(os.environ.get("PRINTS_BINARY", DEFAULT_BINARY)).resolve()
 ASSET = (ROOT / "assets/horizon.jpg").read_bytes()
 # A second, distinct output proves an export stays bound to the item chosen
 # when the transfer started even if the visible selection moves on.
@@ -476,7 +479,8 @@ def main():
             steps = run / "steps.json"
             steps.write_text(json.dumps([{"t": t, "type": kind, **data} for t, kind, data in actions]))
             tree = run / "tree.json"
-            args = [str(BINARY), "--script", str(steps), "--tree", str(tree), "--at", finish,
+            args = [str(BINARY), "--verify-profile", str(run / "profile"),
+                    "--script", str(steps), "--tree", str(tree), "--at", finish,
                     "--size", "1100x740", "--settle", "--realtime"]
             if options.snapshot:
                 args.extend(["--snap", str(options.snapshot.resolve()), "--scale", "1"])
@@ -589,7 +593,17 @@ def main():
             assert sum(operation == "getOutput" for operation, _ in CALLS) == 4
             report = report_text(nodes)
             assert_report_safe(report)
-            assert "http 502" in report
+            assert "Model catalogue ready." in contents
+            assert "Model discovery is unavailable for this connection." not in contents
+            assert not has_key(nodes, "catalogue-retry")
+            assert "Model catalogue: ready" in report
+            assert "Earlier catalogue failure: discover models listModels (http 502)" in report
+            assert "Next step:" not in report
+            catalogue_events = [
+                line for line in report.splitlines() if " catalogue listModels " in line
+            ]
+            assert any("failed" in line and "accepted=true" in line for line in catalogue_events)
+            assert any("completed" in line and "accepted=true" in line for line in catalogue_events)
             print(
                 f"Catalogue retry replay passed. Page and selection survived; library ready at "
                 f"{first('library_read_completed')}s, catalogue completed at {first('catalogue_completed')}s."
