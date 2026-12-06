@@ -309,6 +309,8 @@ struct Studio {
     comparison_first: Option<AssetId>,
     comparison_return: Option<Screen>,
     comparison_square: bool,
+    comparison_solid: bool,
+    comparison_appearance_error: bool,
     reference_editor: Option<reference_notes::Editor>,
     human_edits: u64,
     ids_migrated: bool,
@@ -361,6 +363,7 @@ impl Studio {
                 }),
         );
         let theme_light = prefs.get("light").unwrap_or(false);
+        let comparison_solid = prefs.get("comparison-solid").unwrap_or(false);
         let working = draft::Store::open(&prefs);
         let text = working.loaded.as_ref().map_or_else(
             || prefs.get::<String>("draft").unwrap_or_default(),
@@ -376,6 +379,8 @@ impl Studio {
             comparison_first: None,
             comparison_return: None,
             comparison_square: false,
+            comparison_solid,
+            comparison_appearance_error: false,
             reference_editor: None,
             human_edits: 0,
             ids_migrated: false,
@@ -879,6 +884,14 @@ impl Studio {
                 self.screen = Screen::Workspace;
             }
         }
+    }
+
+    fn toggle_comparison_solid(&mut self) {
+        self.comparison_solid = !self.comparison_solid;
+        self.comparison_appearance_error = self
+            .prefs
+            .set("comparison-solid", &self.comparison_solid)
+            .is_err();
     }
 
     fn toggle_theme(&mut self) {
