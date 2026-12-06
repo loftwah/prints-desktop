@@ -566,7 +566,7 @@ fn tool(
         .on_press_tx(handler)
 }
 
-fn toggle(
+pub(crate) fn toggle(
     key: &str,
     name: &str,
     face: &str,

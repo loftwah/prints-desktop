@@ -243,10 +243,6 @@ pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
                         .min_w(0.0)
                         .truncate(),
                 )
-                .children(
-                    (!s.comparison_square)
-                        .then(|| viewer::controls(&s.viewer, p, s.viewer.active(), true)),
-                )
                 .child(action(
                     "compare-square",
                     if s.comparison_square {
@@ -270,6 +266,35 @@ pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
                     return_to_workspace,
                 )),
         )
+        .children((!s.comparison_square).then(|| {
+            row()
+                .key("comparison-material")
+                .w_full()
+                .padding(8.0)
+                .items_center()
+                .gap(8.0)
+                .fill(if s.comparison_solid { p.rail } else { p.panel })
+                .border(1.0, if s.comparison_solid { p.muted } else { p.line })
+                .radius(10.0)
+                .child(viewer::controls(&s.viewer, p, s.viewer.active(), true))
+                .child(viewer::toggle(
+                    "comparison-solid",
+                    "Solid comparison controls",
+                    "Solid controls",
+                    s.comparison_solid,
+                    p,
+                    |s, _| s.toggle_comparison_solid(),
+                ))
+        }))
+        .children(s.comparison_appearance_error.then(|| {
+            label(
+                "The comparison appearance could not be saved.",
+                13.0,
+                600.0,
+                p.primary,
+            )
+            .wrap()
+        }))
         .children(
             s.comparison_square
                 .then(|| label("180 × 180 point centre crop", 13.0, 500.0, p.muted)),
