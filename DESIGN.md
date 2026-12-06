@@ -9,7 +9,7 @@ the album cover and poster at their original proportions. A single filled
 action marks original-file export.
 
 The dark workspace uses charcoal violet, with slightly lighter sides for
-navigation and metadata. The light workspace uses paper and lilac shadows.
+navigation and metadata. The light workspace uses white and neutral grey surfaces.
 Both use Rune's Inter and the same density. Art sits in a neutral frame with
 its full proportions preserved. Focus rings and selection borders use the
 accent. The full-view workspace replaces everything but the print, its title,
