@@ -6,7 +6,7 @@
 large enough to see the light and surface while the working controls stay close.
 
 **Own world.** Ink-violet shell, warm silver typography and one tangerine
-selection colour. The light mode resembles a print laid out on an ivory table.
+selection colour. The light mode uses white and neutral greys around the artwork.
 
 **Story.** Launch into the Loftwah Creative Archive, choose a print in the
 contact strip, inspect its provenance and export the original. Compare the
