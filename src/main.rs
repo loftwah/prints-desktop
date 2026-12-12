@@ -1779,6 +1779,12 @@ fn export(s: &mut Studio, tx: &mut Tx) {
         .and_then(|path| s.local_images.original(path))
         .map_or_else(|| asset.filename.clone(), |image| image.filename.clone());
     let bytes = picture.bytes.clone();
+    let return_focus = match s.screen {
+        Screen::Preview => Some("export-preview"),
+        Screen::Workspace if s.inspector => Some("export"),
+        _ => None,
+    };
+    let show_focus = tx.by_keys() || tx.focus_visible();
     s.local_export = LocalExport::ChooseDestination;
     s.status.clear();
     tx.save_file(
@@ -1787,18 +1793,21 @@ fn export(s: &mut Studio, tx: &mut Tx) {
             file_name: Some(filename),
             ..Default::default()
         },
-        move |s: &mut Studio, answer, _| match answer {
-            Ok(Some(path)) => match OriginalWrite::start(path, bytes, s.wake.clone()) {
-                Ok(write) => s.local_export = LocalExport::WriteOriginal(write),
-                Err(_) => {
-                    s.local_export = LocalExport::Idle;
-                    s.status = "The original could not be saved. Try again.".into();
-                }
-            },
-            Ok(None) => s.local_export = LocalExport::Idle,
-            Err(_) => {
-                s.local_export = LocalExport::Idle;
-                s.status = "The system could not show the Save dialog.".into();
+        move |s: &mut Studio, answer, tx| {
+            match answer {
+                Ok(Some(path)) => match OriginalWrite::start(path, bytes, s.wake.clone()) {
+                    Ok(write) => {
+                        s.local_export = LocalExport::WriteOriginal(write);
+                        return;
+                    }
+                    Err(_) => s.status = "The original could not be saved. Try again.".into(),
+                },
+                Ok(None) => {}
+                Err(_) => s.status = "The system could not show the Save dialog.".into(),
+            }
+            s.local_export = LocalExport::Idle;
+            if let Some(key) = return_focus {
+                tx.focus(key, show_focus);
             }
         },
     );
