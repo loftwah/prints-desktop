@@ -173,6 +173,42 @@ impl AppTest {
         assert!(self.0.state.visible().is_empty());
     }
 
+    fn storyboard(&mut self) {
+        self.0.poll = Some(super::poll);
+        self.click("storyboard");
+        self.check(&["board-example", "board-import"], &["board-save"]);
+        self.click("board-example");
+        self.check(&["shot-4", "board-save", "shot-direction"], &["shot-5"]);
+        assert_eq!(self.0.state.draft_shortlist, [1, 2, 3, 4, 0]);
+        self.click("longer");
+        self.click("later");
+        assert_eq!(board::current(&self.0.state), Some(1));
+        self.check(&["earlier"], &[]);
+        self.click("earlier");
+        self.click("board-play");
+        for _ in 0..210 {
+            self.0.frame(1. / 60.);
+        }
+        assert_eq!(board::current(&self.0.state), Some(1));
+        self.click("board-play");
+        for _ in 0..45 {
+            self.0.frame(1. / 60.);
+        }
+        assert_eq!(board::current(&self.0.state), Some(1));
+        self.click("board-play");
+        for _ in 0..45 {
+            self.0.frame(1. / 60.);
+        }
+        assert_eq!(board::current(&self.0.state), Some(2));
+        self.click("shot-3");
+        self.key(Key::Right);
+        assert_eq!(board::current(&self.0.state), Some(0));
+        self.click("board-remove");
+        assert_eq!(self.0.state.draft_shortlist, [1, 2, 3, 4]);
+        self.click("board-open");
+        self.selected(4);
+    }
+
     fn navigation(&mut self) {
         self.click("hosted-library");
         self.check(
@@ -197,6 +233,10 @@ macro_rules! window {
     ($name:ident, $size:expr, $light:expr) => {
         mod $name {
             use super::*;
+            #[test]
+            fn storyboard() {
+                AppTest::new($size, $light).storyboard();
+            }
             #[test]
             fn archive() {
                 AppTest::new($size, $light).archive();

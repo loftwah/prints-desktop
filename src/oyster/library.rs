@@ -193,6 +193,14 @@ impl OysterClient {
         Ok(bytes)
     }
 
+    /// Load recipe metadata without reading media bytes. A file at the same
+    /// path may have been replaced since the library was opened.
+    pub fn recipe_output(&self, expected: &OutputItem) -> Result<OutputItem, Error> {
+        let item = self.get_output(&expected.path)?;
+        same_output(expected, &item)?;
+        Ok(item)
+    }
+
     fn get_output(&self, path: &str) -> Result<OutputItem, Error> {
         if !path.starts_with('/') {
             return Err(Error::Decode);

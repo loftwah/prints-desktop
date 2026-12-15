@@ -93,6 +93,7 @@ class OysterFixture(BaseHTTPRequestHandler):
     chunk_failed = False
     chunk_revoke_at = None
     chunk_count = 0
+    recipe = False
     unknown_total = False
 
     def log_message(self, *_):
@@ -150,7 +151,11 @@ class OysterFixture(BaseHTTPRequestHandler):
             elif self.folder_error and arguments.get("folder") == "Studies":
                 self.reply(502, {"error": "App execution failed"})
             else:
-                self.reply(200, {"items": [output(0), output(1)], "next": None})
+                items = [output(0), output(1)]
+                if self.recipe:
+                    for field in ("typed", "style", "characters"):
+                        items[0].pop(field)
+                self.reply(200, {"items": items, "next": None})
         elif operation == "listFolders":
             if self.legacy:
                 self.reply(403, {"error": "not_declared"})
@@ -284,6 +289,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", nargs="?", type=Path)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--recipe", action="store_true")
     modes.add_argument("--revoked", action="store_true")
     modes.add_argument("--legacy", action="store_true")
     modes.add_argument("--transient", action="store_true")
@@ -302,6 +308,7 @@ def main():
     modes.add_argument("--transfer-retry", action="store_true")
     modes.add_argument("--transfer-revoked", action="store_true")
     options = parser.parse_args()
+    OysterFixture.recipe = options.recipe
     OysterFixture.revoke = options.revoked
     OysterFixture.legacy = options.legacy
     OysterFixture.transient = options.transient
@@ -349,7 +356,13 @@ def main():
             ]
             finish = "6.45"
             export_path = run / "export.jpg"
-            if options.catalogue_fail == "revoked":
+            if options.recipe:
+                actions += [
+                    (3.40, "tap", {"key": "hosted-load-recipe"}),
+                    (4.10, "tap", {"key": "hosted-add-recipe"}),
+                ]
+                finish = "5.20"
+            elif options.catalogue_fail == "revoked":
                 actions += [
                     (3.30, "tap", {"key": "report-details"}),
                     (3.80, "tap", {"key": "copy-report"}),
@@ -501,6 +514,15 @@ def main():
         contents = tree.read_text()
         nodes = json.loads(contents)
         assert KEY not in contents
+        if options.recipe:
+            assert has_key(nodes, "draft-input")
+            for field in ("A fictional landscape", "fictional-image-model", "Garden keeper", "Field notes"):
+                assert field in contents, field
+            assert "/library/Studies" not in contents
+            assert [args for op, args in CALLS if op == "getOutput"] == [{"path": output()["path"]}]
+            assert all(op in {"listModels", "getOutput", "listOutputs"} for op, _ in CALLS)
+            print("Recipe replay passed. Added the selected prompt and settings without downloading the image.")
+            return
         if options.library_unavailable:
             assert "Choose a gallery folder in web Prints" in contents
             assert "selected Oyster Computer" in contents

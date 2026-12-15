@@ -27,6 +27,8 @@ Use the smallest check that exercises the affected behaviour. Rust’s unit chec
 | --- | --- |
 | Rune workspace states | `cargo test --locked ui_states` |
 | Rust code | `cargo fmt --all -- --check` and `cargo test --locked` |
+| Storyboard editing and portable HTML | `python3 scripts/check-storyboard.py` |
+| Saved recipe from a fictional Oyster library | `python3 scripts/check-connected-workspace.py --recipe` |
 | Archive selection, Find, or comparison | `python3 scripts/check-archive.py` |
 | Workspace navigation and Afterlight | `scripts/check-workspace.sh` |
 | Local originals and saved links | `python3 scripts/check-local-library.py` |

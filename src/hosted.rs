@@ -122,6 +122,7 @@ enum Operation {
     Forget,
     LoadPage(PagePosition),
     BrowseFolders,
+    LoadRecipe,
     Transfer(Transfer),
 }
 
@@ -132,6 +133,7 @@ impl Operation {
             Self::Forget => "Removing saved key…",
             Self::LoadPage(_) => "Loading library…",
             Self::BrowseFolders => "Loading folders…",
+            Self::LoadRecipe => "Loading the saved prompt…",
             Self::Transfer(Transfer::Preview) => "Loading image preview…",
             Self::Transfer(Transfer::Original) => "Fetching original…",
         }
@@ -142,6 +144,7 @@ impl Operation {
         match self {
             Self::Connect | Self::LoadPage(_) => "listOutputs",
             Self::BrowseFolders => "listFolders",
+            Self::LoadRecipe => "getOutput",
             Self::Transfer(_) => "openOutput",
             Self::Forget => "local",
         }
@@ -153,6 +156,7 @@ impl Operation {
             Self::Forget => "forget saved key",
             Self::LoadPage(_) => "load library page",
             Self::BrowseFolders => "browse folders",
+            Self::LoadRecipe => "load recipe",
             Self::Transfer(Transfer::Preview) => "load preview",
             Self::Transfer(Transfer::Original) => "fetch original",
         }
@@ -163,6 +167,7 @@ enum Reply {
     Connected(Connection),
     Page(OutputRead),
     Folders(FolderPage),
+    Recipe(Box<OutputItem>),
     Preview(Identity, String, Vec<u8>),
     Forgotten,
 }
@@ -1027,6 +1032,39 @@ impl Hosted {
         );
     }
 
+    fn load_recipe(&mut self) {
+        if self.busy() {
+            return;
+        }
+        let Some(library) = &self.library else { return };
+        let Some(item) = library.selected().cloned() else {
+            return;
+        };
+        let client = library.client.clone();
+        let pending = self.start(Operation::LoadRecipe);
+        self.request
+            .request((client, item, pending), |(client, item, pending)| {
+                let started = Instant::now();
+                let result = client
+                    .recipe_output(&item)
+                    .map(|output| Reply::Recipe(Box::new(output)))
+                    .map_err(|error| {
+                        failure_from_error("load recipe", "getOutput", started, error, None)
+                    });
+                let diagnostic = match &result {
+                    Ok(_) => {
+                        Diagnostic::success("load recipe", "getOutput", elapsed_ms(started), None)
+                    }
+                    Err(failure) => failure.diagnostic.clone(),
+                };
+                Envelope {
+                    pending,
+                    diagnostic,
+                    result,
+                }
+            });
+    }
+
     fn apply_folder(&mut self) {
         let folder = self.folder.text.trim();
         let folder = (!folder.is_empty()).then(|| folder.to_owned());
@@ -1863,6 +1901,33 @@ fn apply_library(s: &mut Studio, tx: &mut Tx, envelope: Envelope) {
                 library.show(read, position);
             }
         }
+        (Operation::LoadRecipe, Ok(Reply::Recipe(item))) => {
+            let Some(library) = &mut h.library else {
+                return;
+            };
+            let Some(selected) = library.selected.and_then(|i| library.page.items.get_mut(i))
+            else {
+                return;
+            };
+            if Identity::new(&library.client, selected) != Identity::new(&library.client, &item) {
+                return;
+            }
+            *selected = *item;
+            h.status = if has_prompt(selected) {
+                "Review the recipe before adding it to your draft."
+            } else {
+                "Prints has no saved prompt for this item."
+            }
+            .into();
+            h.log_event(
+                &pending,
+                Lane::Library,
+                TrailKind::Completed,
+                envelope.diagnostic.elapsed_ms,
+                true,
+                "",
+            );
+        }
         (Operation::BrowseFolders, Ok(Reply::Folders(folders))) => {
             h.log_event(
                 &pending,
@@ -2262,6 +2327,84 @@ pub(super) fn reopen_reference(s: &mut Studio, identity: &Identity, tx: &mut Tx)
     }
 }
 
+pub(super) fn open_web(s: &mut Studio, tx: &mut Tx) {
+    let Some(library) = &s.hosted.library else {
+        s.screen = Screen::Connection;
+        s.hosted
+            .set_status("Connect your library to open web Prints.");
+        tx.focus("oyster-origin", true);
+        return;
+    };
+    if tx.open_url(&library.client.app_url()).is_err() {
+        s.hosted
+            .set_status("Couldn’t open web Prints. Open Prints from Oyster in your browser.");
+        s.screen = Screen::Hosted;
+    }
+}
+
+fn has_prompt(item: &OutputItem) -> bool {
+    item.typed
+        .as_ref()
+        .is_some_and(|t| !t.prompt.trim().is_empty())
+}
+
+fn append_recipe(s: &mut Studio, tx: &mut Tx, identity: &Identity) {
+    let Some(library) = &s.hosted.library else {
+        return;
+    };
+    let Some(item) = library.selected() else {
+        return;
+    };
+    if s.hosted.busy() || Identity::new(&library.client, item) != *identity || !has_prompt(item) {
+        return;
+    }
+    let Some(typed) = &item.typed else { return };
+    let image = item.print.kind == "image";
+    let mut recipe = format!("{}\n\nModel · {}", typed.prompt, item.print.model);
+    if let Some(style) = &item.style {
+        recipe.push_str(&format!("\nStyle · {style}"));
+    }
+    if !item.characters.is_empty() {
+        recipe.push_str(&format!("\nCharacters · {}", item.characters.join(", ")));
+    }
+    if typed.references > 0 {
+        recipe.push_str(&format!(
+            "\nSource references · {} (not copied)",
+            typed.references
+        ));
+    }
+    s.open_local_library();
+    let mut text = s.draft.text.clone();
+    if !text.is_empty() {
+        text.push_str("\n\n");
+    }
+    text.push_str(&recipe);
+    s.draft = TextEdit::new(text);
+    s.touch();
+    s.working.pending(tx);
+    let index = s.hosted_index(identity);
+    s.status = if !image {
+        "Recipe added."
+    } else if index.is_some_and(|i| s.draft_shortlist.contains(&i)) {
+        "Recipe added. Image already linked."
+    } else if s.draft_shortlist.len() >= draft::SHORTLIST_LIMIT {
+        "Recipe added. The image list is full."
+    } else {
+        let index = index.unwrap_or_else(|| {
+            s.assets.push(Print::locked(
+                identity.clone(),
+                identity.id(&s.working.workspace_id),
+            ));
+            s.assets.len() - 1
+        });
+        s.draft_shortlist.push(index);
+        "Recipe added and image linked."
+    }
+    .into();
+    s.screen = Screen::Draft;
+    tx.focus("draft-input", true);
+}
+
 fn asset_detail(s: &Studio, library: &Library, item: &OutputItem, p: Ink) -> El {
     let h = &s.hosted;
     let identity = Identity::new(&library.client, item);
@@ -2328,8 +2471,19 @@ fn asset_detail(s: &Studio, library: &Library, item: &OutputItem, p: Ink) -> El 
                 },
             ));
         }
-        if let Some(typed) = &item.typed {
+        detail = detail.child(buttons);
+        let mut buttons = row().gap(7.0);
+        if let Some(typed) = &item.typed
+            && has_prompt(item)
+        {
             let prompt = typed.prompt.clone();
+            buttons = buttons.child(action(
+                "hosted-add-recipe",
+                "Add recipe to draft",
+                p,
+                false,
+                move |s, tx| append_recipe(s, tx, &identity),
+            ));
             buttons = buttons.child(action(
                 "hosted-copy-prompt",
                 "Copy prompt",
@@ -2340,8 +2494,24 @@ fn asset_detail(s: &Studio, library: &Library, item: &OutputItem, p: Ink) -> El 
                     s.hosted.status = "Prompt copied.".into();
                 },
             ));
+        } else {
+            buttons = buttons.child(action(
+                "hosted-load-recipe",
+                "Load recipe",
+                p,
+                false,
+                |s, _| s.hosted.load_recipe(),
+            ));
         }
         detail = detail.child(buttons);
+        if has_prompt(item) {
+            let notice = if item.print.kind == "image" {
+                "Appends the prompt and settings to your local draft and links this image when there’s room."
+            } else {
+                "Appends the prompt and settings to your local draft."
+            };
+            detail = detail.child(label(notice, 12.0, 450.0, p.muted).wrap());
+        }
     }
     if let Some(style) = &item.style {
         detail = detail.child(label(format!("Style · {style}"), 13.0, 500.0, p.muted).wrap());
@@ -2377,7 +2547,6 @@ pub(super) fn library(s: &Studio, p: Ink) -> El {
     };
     let client = &library.client;
     let (origin, installation) = client.identity();
-    let url = client.app_url();
     let title = row()
         .w_full()
         .items_center()
@@ -2394,9 +2563,7 @@ pub(super) fn library(s: &Studio, p: Ink) -> El {
             "Create in web Prints",
             p,
             false,
-            move |_, tx| {
-                let _ = tx.open_url(&url);
-            },
+            open_web,
         ));
     let filters = if client.root_only() {
         label(
@@ -2831,6 +2998,65 @@ mod tests {
         let report = h.report();
         assert!(!report.contains("op-0 "));
         assert!(report.contains("op-14 "));
+    }
+
+    #[test]
+    fn ui_states_recipe_appends_without_copying_the_host_path_or_credentials() {
+        let mut s = Studio::with_preferences(Prefs::memory(), false);
+        let mut tx = Tx::default();
+        open_web(&mut s, &mut tx);
+        assert!(matches!(s.screen, Screen::Connection));
+        s.hosted = hosted_with_one_item();
+        s.screen = Screen::Hosted;
+        s.draft = TextEdit::new("Keep this brief");
+        let library = s.hosted.library.as_mut().unwrap();
+        let item = &mut library.page.items[0];
+        item.typed = Some(prints_desktop::oyster::TypedPrompt {
+            prompt: "Blue across the bay".into(),
+            references: 2,
+        });
+        item.style = Some("Paint".into());
+        item.characters = vec!["Keeper".into()];
+        let identity = Identity::new(&library.client, item);
+        let mut rt = rune::Runtime::new(s, view, (940., 660.), rune::Env::new(true, 1.));
+        rt.frame(0.);
+        let (x, y) = rt.find("hosted-add-recipe").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1. / 60.);
+        assert!(rt.find("draft-input").is_some());
+        assert_eq!(
+            rt.state.draft.text,
+            "Keep this brief\n\nBlue across the bay\n\nModel · fixture\nStyle · Paint\nCharacters · Keeper\nSource references · 2 (not copied)"
+        );
+        assert_eq!(rt.state.draft_shortlist, [0]);
+        assert_eq!(rt.state.assets[0].connected(), Some(&identity));
+        assert!(!rt.state.assets[0].available());
+        assert!(rt.state.working.needs_save());
+        rt.state.screen = Screen::Hosted;
+        append_recipe(&mut rt.state, &mut tx, &identity);
+        assert_eq!(rt.state.draft_shortlist, [0]);
+    }
+
+    #[test]
+    fn ui_states_recipe_rejects_replaced_selection_and_missing_prompt() {
+        let mut s = Studio::with_preferences(Prefs::memory(), false);
+        s.hosted = hosted_with_one_item();
+        s.screen = Screen::Hosted;
+        let library = s.hosted.library.as_ref().unwrap();
+        let old = Identity::new(&library.client, library.selected().unwrap());
+        append_recipe(&mut s, &mut Tx::default(), &old);
+        assert!(s.draft.text.is_empty());
+        let item = &mut s.hosted.library.as_mut().unwrap().page.items[0];
+        item.print.computer_id = "other".into();
+        item.typed = Some(prints_desktop::oyster::TypedPrompt {
+            prompt: "Private".into(),
+            references: 0,
+        });
+        append_recipe(&mut s, &mut Tx::default(), &old);
+        assert!(s.draft.text.is_empty());
+        assert!(s.draft_shortlist.is_empty());
+        assert!(matches!(s.screen, Screen::Hosted));
     }
 
     fn hosted_with_one_item() -> Hosted {

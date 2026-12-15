@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 mod agent_bridge;
 mod archive;
+mod board;
+mod board_export;
 mod comparison;
 mod comparison_handoff;
 mod connected_asset;
@@ -102,6 +104,7 @@ enum Shelf {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
     Workspace,
+    Board,
     Preview,
     Compare(comparison::Pair),
     Draft,
@@ -299,6 +302,7 @@ enum LocalExport {
     ChooseDestination,
     WriteOriginal(OriginalWrite),
     WriteHandoff(OriginalWrite),
+    WriteBoard(OriginalWrite),
 }
 
 struct Studio {
@@ -321,6 +325,7 @@ struct Studio {
     favourites: Vec<usize>,
     theme_light: bool,
     inspector: bool,
+    board: board::Board,
     draft: TextEdit,
     working: draft::Store,
     draft_shortlist: Vec<usize>,
@@ -395,6 +400,7 @@ impl Studio {
             favourites,
             theme_light,
             inspector: true,
+            board: board::Board::from_workspace(working.loaded.as_ref()),
             draft,
             working,
             draft_shortlist: Vec::new(),
@@ -658,6 +664,7 @@ impl Studio {
             return false;
         };
         let originals = match self.screen {
+            Screen::Board => [board::current(self), None],
             Screen::Workspace | Screen::Preview => [self.selected, None],
             Screen::Compare(comparison::Pair::Local(first, second)) => [Some(second), Some(first)],
             _ => [None; 2],
@@ -682,6 +689,9 @@ impl Studio {
                     .copied()
                     .filter_map(path_at),
             );
+        }
+        if self.screen == Screen::Board {
+            thumbnails.extend(self.draft_shortlist.iter().copied().filter_map(path_at));
         }
         let ready = self.local_images.poll(&originals, &thumbnails, cache);
         let changed = ready.iter().any(Option::is_some);
@@ -949,6 +959,11 @@ impl Studio {
         let linked = self.assets.len() - start;
         if linked > 0 {
             self.touch();
+            if self.screen == Screen::Board && origin == Some((self.screen, self.shelf)) {
+                board::add_imports(self, start, tx);
+                self.persist_local();
+                return true;
+            }
             if origin == Some((self.screen, self.shelf)) {
                 self.show_shelf(Shelf::Imports);
                 self.selected = Some(start);
@@ -1818,6 +1833,7 @@ fn export(s: &mut Studio, tx: &mut Tx) {
 }
 
 fn poll(s: &mut Studio, time: f64, tx: &mut Tx) -> bool {
+    let playing = board::poll(s, time, tx);
     let hosted_updated = hosted::poll(s, time, tx);
     let imported = s.finish_import(tx);
     let images_updated = s.poll_local_images();
@@ -1851,12 +1867,18 @@ fn poll(s: &mut Studio, time: f64, tx: &mut Tx) -> bool {
         call.answer(response);
         agent_updated = true;
     }
-    let changed = hosted_updated || imported || images_updated || draft_updated || agent_updated;
+    let changed =
+        playing || hosted_updated || imported || images_updated || draft_updated || agent_updated;
     let (write, success, failure) = match &s.local_export {
         LocalExport::WriteOriginal(write) => (
             write,
             "Original exported.",
             "The original could not be saved. Try another folder.",
+        ),
+        LocalExport::WriteBoard(write) => (
+            write,
+            "Storyboard saved. Open the HTML file in a browser to play or edit it.",
+            "Couldn’t save the board. Check the originals and the destination.",
         ),
         LocalExport::WriteHandoff(write) => (
             write,
@@ -1880,6 +1902,7 @@ fn export_action(s: &Studio, key: &'static str, p: Ink) -> El {
             label("Choose where to save the original…", 12.0, 500.0, p.muted).wrap()
         }
         LocalExport::WriteOriginal(_) => label("Writing original…", 12.0, 500.0, p.muted).wrap(),
+        LocalExport::WriteBoard(_) => label("Saving storyboard…", 12., 500., p.muted),
         LocalExport::WriteHandoff(_) => {
             label("Writing comparison handoff…", 12.0, 500.0, p.muted).wrap()
         }
@@ -2009,6 +2032,13 @@ fn rail(s: &Studio, p: Ink) -> El {
                 s.status.clear();
                 s.screen = Screen::Draft;
             },
+        ))
+        .child(nav(
+            "storyboard",
+            "Storyboard",
+            s.screen == Screen::Board,
+            p,
+            board::open,
         ))
         .child(nav(
             "hosted-library",
@@ -2779,6 +2809,7 @@ fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
                 shell = shell.child(inspector(s, asset, p));
             }
         }
+        Screen::Board => shell = shell.child(board::view(s, p)),
         Screen::Draft => shell = shell.child(drafting(s, p)),
         Screen::Connection => shell = shell.child(hosted::connection(s, p)),
         Screen::Hosted => shell = shell.child(hosted::library(s, p)),
@@ -2786,13 +2817,16 @@ fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
         Screen::Preview | Screen::Compare(_) => unreachable!(),
     }
     shell.on_drop_files(|s: &mut Studio, paths, _| {
-        if s.screen == Screen::Workspace {
+        if matches!(s.screen, Screen::Workspace | Screen::Board) {
             s.import(paths.to_vec());
         }
     })
 }
 
 fn keyboard(s: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.screen == Screen::Board && board::keyboard(s, event, tx) {
+        return true;
+    }
     let inspecting = matches!(s.screen, Screen::Preview | Screen::Compare(_));
     match event.key {
         Key::Escape

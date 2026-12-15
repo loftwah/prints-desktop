@@ -13,9 +13,19 @@ pub(crate) struct OriginalWrite {
 
 impl OriginalWrite {
     pub(crate) fn start(path: PathBuf, bytes: Arc<[u8]>, wake: Option<Waker>) -> io::Result<Self> {
+        Self::produce(path, wake, move || Ok(bytes))
+    }
+
+    pub(crate) fn produce(
+        path: PathBuf,
+        wake: Option<Waker>,
+        prepare: impl FnOnce() -> io::Result<Arc<[u8]>> + Send + 'static,
+    ) -> io::Result<Self> {
         let (send, result) = mpsc::channel();
         let worker = thread::Builder::new().spawn(move || {
-            let written = write_atomic(&path, &bytes).map(|()| path);
+            let written = prepare()
+                .and_then(|bytes| write_atomic(&path, &bytes))
+                .map(|()| path);
             let _ = send.send(written);
             if let Some(wake) = wake {
                 wake();

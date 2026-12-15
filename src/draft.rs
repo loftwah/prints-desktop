@@ -70,6 +70,8 @@ pub(crate) struct Workspace {
     pub library: Vec<crate::local::Reference>,
     pub shortlist: Vec<DraftAsset>,
     #[serde(default)]
+    pub shots: Vec<crate::board::Cue>,
+    #[serde(default)]
     pub references: Vec<ReferenceNote>,
     /// persists in the local snapshot and scopes every agent write
     #[serde(default)]
@@ -299,6 +301,7 @@ pub(crate) fn persist(studio: &mut Studio) -> bool {
         cleared_text: studio.working.cleared_text.clone(),
         library,
         shortlist,
+        shots: crate::board::snapshot(studio),
         references: studio.working.references.clone(),
         workspace_id: studio.working.workspace_id.clone(),
     })

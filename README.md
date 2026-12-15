@@ -1,10 +1,30 @@
 # Prints Desktop
 
-**Pick the version worth keeping.**
+**See how your images cut together before spending a credit on video.**
 
-**TL;DR** · Drop in a few exports or AI variants, compare them side by side and take the exact original with you. Prints works offline without an account. Connect your own Oyster library to browse and export generated work.
+Drop in your artwork, set the length of each shot and press Play. Send one
+HTML file to a collaborator. They can replace a frame, change the order and
+send a new cut back without installing anything.
 
-[Try the browser demo](https://prints.loftwah.com/#afterlight) · [Download the desktop preview](#get-the-preview) · [Contribute](CONTRIBUTING.md)
+[Download the editable Afterlight board](https://github.com/loftwah/prints-desktop/releases/download/v0.7.0/afterlight.html) · [Apple Silicon preview](#get-the-preview) · [Use Fungi and Media Studio](docs/fungi-storyboard.md)
+
+![Five Afterlight shots in the native Prints storyboard](docs/screenshots/afterlight-board.png)
+
+## Try a 15-second cut
+
+Open **Storyboard → Use Afterlight** with an empty draft shortlist. Press
+**Play**. Give the blue beacon another second, move the garden before it and
+play again. For your own cut, drop images on the board or choose **Keep with
+draft** in the library. The board and draft share one shortlist of up to 12
+images. Removing a shot also removes it from the shortlist.
+
+**Save HTML** includes JPEG previews and your shot directions. Review them
+before sharing. The prompt draft, original files and connection settings stay
+on your device. Edits in the browser belong to the saved copy.
+
+With an authorised Oyster connection, bring a saved Prints recipe into the
+draft. Use the browser board to make a reference sheet and timed video
+prompt for web Prints. Or [render a local MP4 against your WAV](https://github.com/loftwah/composer-media-studio/blob/main/docs/prints-board.md).
 
 ## Quickstarts
 
@@ -12,7 +32,7 @@
 - **Build from GitHub.** Install [Rust with rustup](https://rustup.rs/) and check the [platform prerequisites](CONTRIBUTING.md#platform-setup). Clone the release tag and run the locked build.
 
   ```sh
-  git clone --branch v0.6.6 --depth 1 https://github.com/loftwah/prints-desktop.git
+  git clone --branch v0.7.0 --depth 1 https://github.com/loftwah/prints-desktop.git
   cd prints-desktop
   cargo run --locked
   ```
@@ -69,7 +89,7 @@ recovers the most recent cleared brief, including after reopening.
 
 ## Get the preview
 
-Get the [v0.6.6 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.6) for the solid comparison toolbar, neutral light appearance and portable handoffs. The [v0.6.1 preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) contains the earlier Linux and Windows archives. Each release includes SHA-256 checksums and platform evidence.
+Get the [v0.7.0 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.7.0) for storyboards, offline remixing and saved Prints recipes. The [v0.6.1 preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) contains the earlier Linux and Windows archives. Each release includes SHA-256 checksums and platform evidence.
 
 | Platform | Run it | Verified |
 | --- | --- | --- |
@@ -77,7 +97,7 @@ Get the [v0.6.6 Apple Silicon preview](https://github.com/loftwah/prints-desktop
 | **Linux** · x64 or ARM64 | Extract the tarball and run `prints-desktop` in a graphical session. [Runtime prerequisites](CONTRIBUTING.md#platform-setup) | See the release for Debian graphical verification and x64 translation coverage. |
 | **Windows** · x64 | Extract the ZIP and open `Prints Desktop.exe`. | Unsigned x64 cross-build. Archive and embedded source checks passed. A Windows desktop launch is unverified. |
 
-If Gatekeeper blocks the Mac ZIP, build the `v0.6.6` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
+If Gatekeeper blocks the Mac ZIP, build the `v0.7.0` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
 
 [Windows desktop verification](https://github.com/loftwah/prints-desktop/issues/7) · [Public download counts](https://prints.loftwah.com/downloads) · [v0.4.1 benchmark baseline](docs/preview-benchmark.md)
 
