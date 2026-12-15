@@ -113,6 +113,7 @@ enum Screen {
     Agent,
 }
 
+#[cfg_attr(test, derive(Clone))]
 struct Picture {
     bytes: Arc<[u8]>,
     image: Image,
@@ -127,6 +128,7 @@ impl Picture {
     }
 }
 
+#[cfg_attr(test, derive(Clone))]
 enum Original {
     Afterlight(&'static Study, Picture),
     Edition(&'static archive::Edition, Picture),
@@ -140,6 +142,7 @@ enum Original {
     },
 }
 
+#[cfg_attr(test, derive(Clone))]
 struct Print {
     id: AssetId,
     title: String,

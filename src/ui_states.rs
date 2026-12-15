@@ -8,7 +8,18 @@ impl AppTest {
     fn new(size: (f32, f32), light: bool) -> Self {
         let mut studio = Studio::with_preferences(Prefs::memory(), false);
         studio.theme_light = light;
-        studio.load(Arc::new(|| {}));
+        // Load the real bundled collection once per test process. Clone only
+        // the records and shared pixel handles. Each test owns its own edits,
+        // preferences, cache for local imports and runtime.
+        static BUNDLED: std::sync::OnceLock<Vec<Print>> = std::sync::OnceLock::new();
+        studio.assets = BUNDLED
+            .get_or_init(|| {
+                let mut source = Studio::with_preferences(Prefs::memory(), false);
+                source.load(Arc::new(|| {}));
+                source.assets
+            })
+            .clone();
+        studio.cache = Some(Arc::new(ImageCache::new(Arc::new(|| {}))));
         let mut rt = Runtime::new(studio, view, size, Env::new(!light, 1.0));
         rt.on_key = Some(keyboard);
         rt.set_system_reduced_motion(true);
