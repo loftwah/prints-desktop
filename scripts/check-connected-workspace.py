@@ -142,7 +142,7 @@ class OysterFixture(BaseHTTPRequestHandler):
             if self.library_unavailable:
                 self.reply(200, {"error": "library_unavailable", "message": "Untrusted fixture text"})
             elif "recursive" in arguments and (
-                self.legacy or (self.transient and len(CALLS) == 1)
+                self.legacy or (self.transient and sum(op == "listOutputs" for op, _ in CALLS) == 1)
             ):
                 self.reply(502, {"error": "App execution failed"})
             elif self.revoke and arguments.get("folder") == "Studies":
@@ -702,20 +702,27 @@ def main():
         assert (run / "export.jpg").read_bytes() == ASSET
         for expected in ("Prints library", "Fixture model", "Style", "Garden keeper", "Original exported"):
             assert expected in contents, expected
+        # Catalogue reads run independently. Check the exact library sequence,
+        # including the second Browse folders tap while Save is still pending.
+        library_calls = [
+            (op, args) for op, args in CALLS if op in ("listOutputs", "listFolders")
+        ]
+        expected = [("listOutputs", {"recursive": True, "limit": 24})]
         if options.legacy or options.transient:
-            assert CALLS[:3] == [
-                ("listOutputs", {"recursive": True, "limit": 24}),
+            expected.extend([
                 ("listOutputs", {"limit": 24}),
                 ("listFolders", {"limit": 1}),
-            ]
+            ])
         if not options.legacy:
-            expected_folder_calls = 2 if options.transient else 1
-            assert sum(operation == "listFolders" for operation, _ in CALLS) == expected_folder_calls
+            expected.extend([
+                ("listFolders", {"limit": 100}),
+                ("listOutputs", {"recursive": True, "limit": 24, "folder": "Studies"}),
+                ("listFolders", {"folder": "Studies", "limit": 100}),
+            ])
+        assert library_calls == expected, library_calls
         if options.legacy:
             assert "This installation exposes its root library" in contents
             assert 'browse-folders' not in contents
-        else:
-            assert ("listOutputs", {"recursive": True, "limit": 24, "folder": "Studies"}) in CALLS
         assert sum(operation == "getOutput" for operation, _ in CALLS) == 4
         assert any(operation == "openOutput" and request["byteOffset"] > 0 for operation, request in CALLS)
         print("Connected workspace replay passed. Exact original bytes exported from the fictional Oyster fixture.")
