@@ -25,6 +25,7 @@ Use the smallest check that exercises the affected behaviour. Rust’s unit chec
 
 | Change | Run |
 | --- | --- |
+| Rune workspace states | `cargo test --locked ui_states` |
 | Rust code | `cargo fmt --all -- --check` and `cargo test --locked` |
 | Archive selection, Find, or comparison | `python3 scripts/check-archive.py` |
 | Workspace navigation and Afterlight | `scripts/check-workspace.sh` |
@@ -32,6 +33,14 @@ Use the smallest check that exercises the affected behaviour. Rust’s unit chec
 | Saved prompt and shortlisted originals | `python3 scripts/check-draft-project.py` |
 | Portable archive comparison handoff | `python3 scripts/check-comparison-handoff.py` |
 | Oyster connection and library | `python3 scripts/check-connected-workspace.py` |
+
+To reproduce one journey, run `cargo test --locked ui_states::minimum_dark::samples`.
+It selects each Afterlight tile, zooms in, checks that an arrow key keeps the same
+image while zoomed, then returns to fit and steps to the next image. The cases in
+[`src/ui_states.rs`](src/ui_states.rs) use the real workspace and keyboard handler
+with in-memory preferences. Add an assertion after each action so a failure shows
+where the journey broke. The Mac workflow runs each journey at the minimum and
+default window sizes before the other Rust checks.
 
 The scripted checks use Bash or Python 3 and isolate preferences. The connected replay uses fictional loopback data. For a view change, capture the actual result through Rune:
 

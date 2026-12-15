@@ -1,0 +1,50 @@
+name: Rune
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/rune.yml
+      - src/**
+      - examples/**
+      - assets/**
+      - Cargo.*
+      - rust-toolchain.toml
+      - build.rs
+  pull_request:
+    paths:
+      - .github/workflows/rune.yml
+      - src/**
+      - examples/**
+      - assets/**
+      - Cargo.*
+      - rust-toolchain.toml
+      - build.rs
+
+permissions:
+  contents: read
+concurrency:
+  group: rune-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all -- --check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Exercise the Rune interface
+        run: cargo test --locked ui_states
+      - name: Run remaining Rust tests
+        run: cargo test --locked -- --skip ui_states

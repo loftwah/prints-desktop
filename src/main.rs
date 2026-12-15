@@ -344,6 +344,10 @@ impl Studio {
     fn new() -> Self {
         let proof = tooling_mode::isolated();
         let prefs = tooling_mode::preferences(APP_ID);
+        Self::with_preferences(prefs, proof)
+    }
+
+    fn with_preferences(prefs: Prefs, proof: bool) -> Self {
         let mut favourites: Vec<usize> = prefs.get("favourites").unwrap_or_default();
         favourites.retain(|&i| i < AFTERLIGHT.len());
         favourites.sort_unstable();
@@ -2863,6 +2867,9 @@ fn keyboard(s: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod ui_states;
 
 fn main() {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();

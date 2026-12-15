@@ -1,0 +1,225 @@
+//! Drive the application view without launching a window or reading a user profile.
+use super::*;
+use rune::{Env, Runtime};
+
+struct AppTest(Runtime<Studio>);
+
+impl AppTest {
+    fn new(size: (f32, f32), light: bool) -> Self {
+        let mut studio = Studio::with_preferences(Prefs::memory(), false);
+        studio.theme_light = light;
+        studio.load(Arc::new(|| {}));
+        let mut rt = Runtime::new(studio, view, size, Env::new(!light, 1.0));
+        rt.on_key = Some(keyboard);
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.);
+        Self(rt)
+    }
+
+    fn check(&self, present: &[&str], absent: &[&str]) {
+        for (keys, expected) in [(present, true), (absent, false)] {
+            for &key in keys {
+                assert_eq!(self.0.find(key).is_some(), expected, "{key}");
+            }
+        }
+    }
+
+    fn click(&mut self, key: &str) {
+        let (x, y) = self.0.find(key).unwrap_or_else(|| panic!("missing {key}"));
+        self.0.pointer_down(x, y);
+        self.0.pointer_up(x, y);
+        self.0.frame(1. / 60.);
+    }
+
+    fn key(&mut self, key: Key) {
+        self.0.key(KeyEvent {
+            key,
+            mods: Default::default(),
+        });
+        self.0.frame(1. / 60.);
+    }
+
+    fn selected(&self, i: usize) {
+        assert_eq!(self.0.state.selected, Some(i));
+        let keys: Vec<_> = self
+            .0
+            .elements()
+            .into_iter()
+            .filter(|e| {
+                !e.exiting
+                    && e.item_selected
+                    && e.key.as_deref().is_some_and(|k| k.starts_with("print-"))
+            })
+            .map(|e| e.key.clone().unwrap())
+            .collect();
+        assert_eq!(keys, [format!("print-{i}")]);
+        self.check(&["featured-image", "preview"], &[]);
+    }
+
+    fn archive(&mut self) {
+        self.selected(AFTERLIGHT.len());
+        self.check(
+            &["compare-editions", "inspector", "contact-sheet"],
+            &["full-view"],
+        );
+        self.click("compare-editions");
+        self.check(&["campaign-comparison", "close-comparison"], &["gallery"]);
+        let linked = self.0.state.viewer.linked();
+        self.click("viewer-link");
+        assert_ne!(self.0.state.viewer.linked(), linked);
+        self.click("compare-square");
+        assert!(self.0.state.comparison_square);
+        self.check(&[], &["comparison-solid", "viewer-controls"]);
+        self.click("compare-square");
+        self.click("comparison-solid");
+        assert!(self.0.state.comparison_solid);
+        self.key(Key::Escape);
+        self.selected(AFTERLIGHT.len());
+        self.click("inspector-toggle");
+        self.check(&["gallery"], &["inspector", "favourite"]);
+        self.click("inspector-toggle");
+        self.check(&["inspector", "favourite"], &[]);
+    }
+
+    fn samples(&mut self) {
+        self.click("afterlight");
+        for i in 0..AFTERLIGHT.len() {
+            self.click(&format!("print-{i}"));
+            self.selected(i);
+        }
+        self.click("print-2");
+        self.click("preview");
+        self.check(
+            &["full-view", "close-preview", "export-preview"],
+            &["gallery", "navigation"],
+        );
+        self.click("viewer-zoom-in");
+        assert!(self.0.state.viewer.zoomed(0));
+        self.key(Key::Right);
+        assert_eq!(self.0.state.selected, Some(2));
+        self.click("viewer-fit");
+        assert!(!self.0.state.viewer.zoomed(0));
+        self.key(Key::Right);
+        assert_eq!(self.0.state.selected, Some(3));
+        self.key(Key::Left);
+        self.key(Key::Escape);
+        self.selected(2);
+        self.click("featured-image");
+        self.click("close-preview");
+        self.selected(2);
+        self.click("favourite");
+        self.click("favourites");
+        self.selected(2);
+        assert_eq!(self.0.state.visible(), [2]);
+        self.click("favourite");
+        self.check(&["gallery"], &["preview", "inspector", "export"]);
+        assert!(self.0.state.favourites.is_empty());
+    }
+
+    fn search_and_draft(&mut self) {
+        self.click("afterlight");
+        self.click("search-input");
+        self.0.paste("no-such-study-999");
+        self.0.frame(1. / 60.);
+        self.check(&["search-input"], &["featured-image", "export"]);
+        assert!(self.0.state.visible().is_empty());
+        self.key(Key::Escape);
+        self.selected(0);
+        self.click("keep-with-draft");
+        assert_eq!(self.0.state.draft_shortlist, [0]);
+        self.click("draft");
+        self.check(&["draft-open-0", "draft-remove-0"], &[]);
+        self.click("draft-remove-0");
+        self.check(&["draft-shortlist"], &["draft-open-0", "draft-remove-0"]);
+        assert!(self.0.state.draft_shortlist.is_empty());
+        self.click("afterlight");
+        self.click("use-prompt");
+        self.check(&["draft-view", "draft-input", "save-draft"], &["gallery"]);
+        assert!(self.0.state.draft.text.contains(AFTERLIGHT[0].prompt));
+        self.click("clear-draft");
+        assert!(self.0.state.draft.text.is_empty());
+        self.click("draft-input");
+        self.0.paste("A light in the window");
+        self.0.frame(1. / 60.);
+        self.click("save-draft");
+        self.click("imports");
+        self.check(&["import"], &["inspector", "preview"]);
+        self.click("draft");
+        assert_eq!(self.0.state.draft.text, "A light in the window");
+    }
+
+    fn missing_original(&mut self) {
+        self.0.state.open_local_library();
+        let mut print = Print::linked(
+            PathBuf::from("/nonexistent/sample.jpg"),
+            None,
+            AssetId::bundled("fixture", "sample.jpg"),
+        );
+        let Original::Linked { available, .. } = &mut print.original else {
+            unreachable!()
+        };
+        *available = false;
+        self.0.state.assets.push(print);
+        self.click("imports");
+        self.check(
+            &["locate-original", "refresh-original", "remove-local"],
+            &["export"],
+        );
+        self.click("remove-local");
+        self.check(
+            &["import"],
+            &["locate-original", "inspector", "remove-local"],
+        );
+        assert!(self.0.state.visible().is_empty());
+    }
+
+    fn navigation(&mut self) {
+        self.click("hosted-library");
+        self.check(
+            &["connection-view", "connect-hosted", "prints-key"],
+            &["hosted-view", "disconnect-hosted"],
+        );
+        self.click("agent-access");
+        self.check(&["agent-view"], &["connection-view", "gallery"]);
+        self.click("connection");
+        self.check(&["connection-view"], &["agent-view"]);
+        self.key(Key::Escape);
+        self.check(&["gallery"], &["connection-view"]);
+        let light = self.0.state.theme_light;
+        self.click("theme");
+        assert_ne!(self.0.state.theme_light, light);
+        self.click("creative-archive");
+        self.selected(AFTERLIGHT.len());
+    }
+}
+
+macro_rules! window {
+    ($name:ident, $size:expr, $light:expr) => {
+        mod $name {
+            use super::*;
+            #[test]
+            fn archive() {
+                AppTest::new($size, $light).archive();
+            }
+            #[test]
+            fn samples() {
+                AppTest::new($size, $light).samples();
+            }
+            #[test]
+            fn search_and_draft() {
+                AppTest::new($size, $light).search_and_draft();
+            }
+            #[test]
+            fn missing_original() {
+                AppTest::new($size, $light).missing_original();
+            }
+            #[test]
+            fn navigation() {
+                AppTest::new($size, $light).navigation();
+            }
+        }
+    };
+}
+
+window!(minimum_dark, (940., 660.), false);
+window!(default_light, (1350., 830.), true);
