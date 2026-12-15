@@ -186,19 +186,15 @@ impl AppTest {
         self.check(&["earlier"], &[]);
         self.click("earlier");
         self.click("board-play");
-        for _ in 0..210 {
-            self.0.frame(1. / 60.);
-        }
+        // Run a frame at each observation point. The poll loop uses Rune's
+        // virtual clock, so rendering 300 idle frames would only slow CI.
+        self.0.frame(3.5);
         assert_eq!(board::current(&self.0.state), Some(1));
         self.click("board-play");
-        for _ in 0..45 {
-            self.0.frame(1. / 60.);
-        }
+        self.0.frame(0.75);
         assert_eq!(board::current(&self.0.state), Some(1));
         self.click("board-play");
-        for _ in 0..45 {
-            self.0.frame(1. / 60.);
-        }
+        self.0.frame(0.75);
         assert_eq!(board::current(&self.0.state), Some(2));
         self.click("shot-3");
         self.key(Key::Right);
