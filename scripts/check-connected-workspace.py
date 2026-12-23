@@ -9,19 +9,14 @@ import argparse
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BINARY = ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / (
-    "prints-desktop.exe" if sys.platform == "win32" else "prints-desktop"
-)
-BINARY = Path(os.environ.get("PRINTS_BINARY", DEFAULT_BINARY)).resolve()
+from rune_replay import BINARY, ROOT
+
 ASSET = (ROOT / "assets/horizon.jpg").read_bytes()
 # A second, distinct output proves an export stays bound to the item chosen
 # when the transfer started even if the visible selection moves on.

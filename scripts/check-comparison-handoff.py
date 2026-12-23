@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
 """Carry a real archive comparison into an empty Prints profile without sharing files."""
 import json
-import os
 from pathlib import Path
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BIN = ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / (
-    "prints-desktop.exe" if sys.platform == "win32" else "prints-desktop"
-)
-BINARY = Path(os.environ.get("PRINTS_BINARY", DEFAULT_BIN)).resolve()
+from rune_replay import ROOT, check_original, replay
+
 COVER = "bundled:archive:higher-than-before.jpg"
 POSTER = "bundled:archive:higher-than-before-poster.jpg"
 BRIEF = "Choose an image for the album tile and keep the poster context."
@@ -29,18 +23,6 @@ def paste(time, text):
 
 def dialog(time, path):
     return {"t": time, "type": "file-dialog", "path": str(path)}
-
-
-def replay(profile, steps):
-    actions = profile.parent / f"{profile.name}-actions.json"
-    tree = profile.parent / f"{profile.name}-tree.json"
-    actions.write_text(json.dumps(steps))
-    subprocess.run(
-        [str(BINARY), "--verify-profile", str(profile), "--script", str(actions), "--tree", str(tree),
-         "--at", str(steps[-1]["t"] + 0.5), "--size", "940x660", "--settle", "--realtime"],
-        check=True, timeout=20,
-    )
-    return tree.read_text()
 
 
 def open_handoff(file):
@@ -92,7 +74,7 @@ with TemporaryDirectory(prefix="prints-comparison-handoff-") as temporary:
         tap(0.7, "export"), dialog(0.95, original),
     ])
     assert "Original exported" in exact
-    assert original.read_bytes() == (ROOT / "assets/archive/higher-than-before.jpg").read_bytes()
+    check_original(original, (ROOT / "assets/archive/higher-than-before.jpg").read_bytes())
 
     # A different authored reason or an inexact original must never replace the recipient's work.
     checkpoint = working.read_bytes()

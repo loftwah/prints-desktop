@@ -3,15 +3,12 @@
 import argparse
 import base64
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get("PRINTS_BINARY", ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target"))
-                           / "debug" / ("prints-desktop.exe" if os.name == "nt" else "prints-desktop"))).resolve()
+from rune_replay import BINARY, ROOT
 
 
 def tap(t, key):

@@ -3,12 +3,10 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / ("prints-desktop.exe" if sys.platform == "win32" else "prints-desktop")
+from rune_replay import ROOT, check_original, replay
+
 ORIGINAL = (ROOT / "assets/blue-hour.jpg").read_bytes()
 
 
@@ -20,22 +18,10 @@ def dialog(time, path):
     return {"t": time, "type": "file-dialog", "path": str(path)}
 
 
-def replay(run, steps, *, wait=0.55):
-    actions = run.parent / "actions.json"
-    tree = run.parent / "tree.json"
-    actions.write_text(json.dumps(steps))
-    subprocess.run(
-        [str(BINARY), "--script", str(actions), "--tree", str(tree), "--at",
-         str(steps[-1]["t"] + wait), "--size", "940x660", "--settle", "--realtime"],
-        check=True, timeout=15,
-        env={**os.environ, "PRINTS_REPLAY_PREFS": str(run / "prefs.json")},
-    )
-    return tree.read_text()
-
-
 with TemporaryDirectory(prefix="prints-draft-project-") as temporary:
     run = Path(temporary).resolve() / "profile"
-    run.mkdir()
+    # Let the app initialise its private profile before seeding legacy preferences.
+    replay(run, [{"t": 0.1, "type": "key", "name": "Escape"}])
     original = run / "First study.jpg"
     original.write_bytes(ORIGINAL)
     prefs = run / "prefs.json"
@@ -122,7 +108,7 @@ with TemporaryDirectory(prefix="prints-draft-project-") as temporary:
         dialog(1.2, destination),
     ])
     assert "Original exported." in exported
-    assert destination.read_bytes() == ORIGINAL
+    check_original(destination, ORIGINAL)
 
     removed = replay(run, [tap(0.2, "draft"), tap(0.5, "draft-remove-11")])
     assert "Removed from draft." in removed

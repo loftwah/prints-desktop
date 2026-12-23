@@ -36,6 +36,18 @@ Use the smallest check that exercises the affected behaviour. Rust’s unit chec
 | Portable archive comparison handoff | `python3 scripts/check-comparison-handoff.py` |
 | Oyster connection and library | `python3 scripts/check-connected-workspace.py` |
 
+The Python checks use the debug build from `cargo build --locked` by default.
+To check the app you plan to distribute, point `PRINTS_BINARY` at its executable.
+For example, after unpacking the Mac ZIP in the current directory, run
+
+```sh
+PRINTS_BINARY="$PWD/Prints Desktop.app/Contents/MacOS/prints-desktop" python3 scripts/check-archive.py
+```
+
+The archive check compares the export with the published original byte for byte.
+If the headers differ, check for a format change. JPEG starts with `ffd8` and PNG
+starts with `89504e47`. A matching header alone doesn't prove the file is intact.
+
 To reproduce one journey, run `cargo test --locked ui_states::minimum_dark::samples`.
 It selects each Afterlight tile, zooms in, checks that an arrow key keeps the same
 image while zoomed, then returns to fit and steps to the next image. The cases in

@@ -1,34 +1,23 @@
 #!/usr/bin/env python3
 """Replay import, restart, relocation and removal with isolated preferences."""
 import json
-import os
 from pathlib import Path
 import struct
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import zlib
 
-ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / ("prints-desktop.exe" if sys.platform == "win32" else "prints-desktop")
+from rune_replay import ROOT, check_original, replay as play
+
 ORIGINAL = (ROOT / "assets/blue-hour.jpg").read_bytes()
 
 
 def replay(run, actions):
-    steps = run / "steps.json"
-    tree = run / "tree.json"
-    steps.write_text(json.dumps([
+    steps = [
         {"t": time, "drop_files": details} if event == "drop_files"
         else {"t": time, "type": event, **details}
         for time, event, details in actions
-    ]))
-    subprocess.run(
-        [str(BINARY), "--script", str(steps), "--tree", str(tree), "--at", str(actions[-1][0] + 0.5),
-         "--size", "1010x690", "--settle", "--realtime"],
-        check=True, timeout=15,
-        env={**os.environ, "PRINTS_REPLAY_PREFS": str(run / "prefs.json")},
-    )
-    return json.loads(tree.read_text())
+    ]
+    return json.loads(play(run / "profile", steps, size="1010x690"))
 
 
 def text_in(tree, expected):
@@ -51,7 +40,7 @@ with TemporaryDirectory(prefix="prints-local-library-") as temporary:
         (0.5, "tap", {"key": "export"}),
         (0.8, "file-dialog", {"path": str(destination)}),
     ]), "Select Aurora")
-    assert destination.read_bytes() == ORIGINAL
+    check_original(destination, ORIGINAL)
 
     moved = run / "Evening.jpg"
     original.rename(moved)
@@ -148,7 +137,7 @@ with TemporaryDirectory(prefix="prints-local-library-") as temporary:
     ])
     text_in(distant, "Select Gallery 300")
     text_in(distant, "Original exported.")
-    assert destination.read_bytes() == sources[299].read_bytes()
+    check_original(destination, sources[299].read_bytes())
     assert "Select Gallery 301" not in json.dumps(distant)
 
 print("Local imports, comparisons, restart, relocation and original preservation passed.")
