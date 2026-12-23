@@ -32,7 +32,7 @@ prompt for web Prints. Or [render a local MP4 against your WAV](https://github.c
 - **Build from GitHub.** Install [Rust with rustup](https://rustup.rs/) and check the [platform prerequisites](CONTRIBUTING.md#platform-setup). Clone the release tag and run the locked build.
 
   ```sh
-  git clone --branch v0.7.0 --depth 1 https://github.com/loftwah/prints-desktop.git
+  git clone --branch v0.7.1 --depth 1 https://github.com/loftwah/prints-desktop.git
   cd prints-desktop
   cargo run --locked
   ```
@@ -89,7 +89,7 @@ recovers the most recent cleared brief, including after reopening.
 
 ## Get the preview
 
-Get the [v0.7.0 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.7.0) for storyboards, offline remixing and saved Prints recipes. The [v0.6.1 preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) contains the earlier Linux and Windows archives. Each release includes SHA-256 checksums and platform evidence.
+Get the [v0.7.1 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.7.1) for storyboards, offline remixing and saved Prints recipes. The [v0.6.1 preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) contains the earlier Linux and Windows archives. Each release includes SHA-256 checksums and platform evidence.
 
 | Platform | Run it | Verified |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ Get the [v0.7.0 Apple Silicon preview](https://github.com/loftwah/prints-desktop
 | **Linux** · x64 or ARM64 | Extract the tarball and run `prints-desktop` in a graphical session. [Runtime prerequisites](CONTRIBUTING.md#platform-setup) | See the release for Debian graphical verification and x64 translation coverage. |
 | **Windows** · x64 | Extract the ZIP and open `Prints Desktop.exe`. | Unsigned x64 cross-build. Archive and embedded source checks passed. A Windows desktop launch is unverified. |
 
-If Gatekeeper blocks the Mac ZIP, build the `v0.7.0` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
+If Gatekeeper blocks the Mac ZIP, build the `v0.7.1` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
 
 [Windows desktop verification](https://github.com/loftwah/prints-desktop/issues/7) · [Public download counts](https://prints.loftwah.com/downloads) · [v0.4.1 benchmark baseline](docs/preview-benchmark.md)
 

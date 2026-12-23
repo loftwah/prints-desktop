@@ -48,6 +48,11 @@ The archive check compares the export with the published original byte for byte.
 If the headers differ, check for a format change. JPEG starts with `ffd8` and PNG
 starts with `89504e47`. A matching header alone doesn't prove the file is intact.
 
+When adding a workspace command, classify its revision in `Request::expected_revision`.
+Reads have no revision requirement. Every edit needs the observed revision, even
+when it is zero. Test a stale edit and replay a successful command with its
+original ID. Only the first application should change the draft.
+
 To reproduce one journey, run `cargo test --locked ui_states::minimum_dark::samples`.
 It selects each Afterlight tile, zooms in, checks that an arrow key keeps the same
 image while zoomed, then returns to fit and steps to the next image. The cases in

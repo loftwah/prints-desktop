@@ -232,11 +232,10 @@ impl AgentAccess {
         &self.workspace
     }
 
-    fn allows(&self, presented: &str) -> bool {
-        match (&self.mode, &self.bearer) {
-            (Some(_), Some(active)) => constant_eq(active.as_bytes(), presented.as_bytes()),
-            _ => false,
-        }
+    fn grant_mode(&self, presented: &str) -> Option<AccessMode> {
+        let active = self.bearer()?;
+        self.mode
+            .filter(|_| constant_eq(active.as_bytes(), presented.as_bytes()))
     }
 
     fn recall(&self, id: &str, request: &Request) -> Option<Reply> {
@@ -391,11 +390,30 @@ pub(crate) enum Request {
 }
 
 impl Request {
-    fn is_write(&self) -> bool {
-        !matches!(
-            self,
-            Self::Discover {} | Self::Read { .. } | Self::ReadReferenceNotes { .. }
-        )
+    // A revision (including zero) always requires edit access.
+    fn expected_revision(&self) -> Option<u64> {
+        match self {
+            Self::Discover {} | Self::Read { .. } | Self::ReadReferenceNotes { .. } => None,
+            Self::Select {
+                expected_revision, ..
+            }
+            | Self::Compare {
+                expected_revision, ..
+            }
+            | Self::EditBrief {
+                expected_revision, ..
+            }
+            | Self::Keep {
+                expected_revision, ..
+            }
+            | Self::Remove {
+                expected_revision, ..
+            }
+            | Self::RecordReferenceSuggestion {
+                expected_revision, ..
+            }
+            | Self::ReopenHandoff { expected_revision } => Some(*expected_revision),
+        }
     }
 }
 
@@ -591,30 +609,22 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
     if !valid_id(command.workspace.as_str()) || !valid_id(&command.id) {
         return invalid("Invalid workspace or command id.");
     }
-    if !surface.access().allows(&command.bearer) {
+    let Some(mode) = surface.access().grant_mode(&command.bearer) else {
         return denied("Agent access is off in Prints Desktop.");
+    };
+    let revision_required = command.request.expected_revision();
+    if revision_required.is_some() {
+        if mode != AccessMode::Edit {
+            return denied("This agent has read-only access. Enable Edit in Prints Desktop.");
+        }
+        if let Some(previous) = surface.access().recall(&command.id, &command.request) {
+            return previous;
+        }
     }
-
-    let write = command.request.is_write();
-    let mode = surface.access().mode();
-    if !write && mode.is_none() {
-        return denied("Agent access is off in Prints Desktop.");
+    if let Err(reply) = validate(&command.request, surface) {
+        return reply;
     }
-    if write && mode != Some(AccessMode::Edit) {
-        return denied("This agent has read-only access. Enable Edit in Prints Desktop.");
-    }
-
-    if write && let Some(previous) = surface.access().recall(&command.id, &command.request) {
-        return previous;
-    }
-
-    match validate(&command.request, surface) {
-        Err(reply) => return reply,
-        Ok(()) => (),
-    }
-
-    if write {
-        let expected = expected_revision(&command.request);
+    if let Some(expected) = revision_required {
         let current = surface.revision();
         if expected != current {
             return Reply::Conflict { expected, current };
@@ -633,10 +643,10 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
             let result = match &command.request {
                 Request::Discover {} => ResultPayload::Discover {
                     workspace: surface.workspace_id().clone(),
-                    mode: mode.expect("read access was checked"),
+                    mode,
                     operations: OPERATIONS
                         .iter()
-                        .take(if mode == Some(AccessMode::Edit) {
+                        .take(if mode == AccessMode::Edit {
                             OPERATIONS.len()
                         } else {
                             3
@@ -644,12 +654,8 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
                         .map(|name| (*name).into())
                         .collect(),
                 },
-                Request::Read { .. } => {
-                    let limit = match &command.request {
-                        Request::Read { limit } => limit.unwrap_or(MAX_PAGE),
-                        _ => unreachable!(),
-                    };
-                    let snapshot = surface.snapshot(limit);
+                Request::Read { limit } => {
+                    let snapshot = surface.snapshot(limit.unwrap_or(MAX_PAGE));
                     ResultPayload::Read {
                         brief: snapshot.brief,
                         brief_truncated: snapshot.brief_truncated,
@@ -700,36 +706,11 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
 
     // Only completed outcomes are replayed. A denied or conflicted command can
     // be retried with the same id once the creator changes access or state.
-    if write && matches!(reply, Reply::Ok { .. } | Reply::NoChange { .. }) {
+    if revision_required.is_some() && matches!(reply, Reply::Ok { .. } | Reply::NoChange { .. }) {
         let id = command.id.clone();
         surface.access_mut().remember(id, command.request, &reply);
     }
     reply
-}
-
-fn expected_revision(request: &Request) -> u64 {
-    match request {
-        Request::Select {
-            expected_revision, ..
-        }
-        | Request::Compare {
-            expected_revision, ..
-        }
-        | Request::EditBrief {
-            expected_revision, ..
-        }
-        | Request::Keep {
-            expected_revision, ..
-        }
-        | Request::Remove {
-            expected_revision, ..
-        }
-        | Request::RecordReferenceSuggestion {
-            expected_revision, ..
-        }
-        | Request::ReopenHandoff { expected_revision } => *expected_revision,
-        Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => 0,
-    }
 }
 
 fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
@@ -743,7 +724,9 @@ fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
         Ok(())
     };
     match request {
-        Request::Discover {} | Request::ReadReferenceNotes { .. } => Ok(()),
+        Request::Discover {}
+        | Request::ReadReferenceNotes { .. }
+        | Request::ReopenHandoff { .. } => Ok(()),
         Request::RecordReferenceSuggestion {
             asset,
             compared_with,
@@ -799,44 +782,41 @@ fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
             }
             Ok(())
         }
-        Request::ReopenHandoff { .. } => Ok(()),
     }
 }
 
 fn execute<S: Surface>(surface: &mut S, request: &Request) -> Result<Change, Fault> {
-    let change = match request {
+    let (change, message) = match request {
         Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => {
-            Change::Applied
+            return Ok(Change::Applied);
         }
         Request::RecordReferenceSuggestion {
             asset,
             compared_with,
             text,
             ..
-        } => surface.record_reference_suggestion(asset, compared_with, text.clone())?,
-        Request::Select { asset, .. } => surface.select(asset)?,
-        Request::Compare { first, second, .. } => surface.compare(first, second)?,
-        Request::EditBrief { text, .. } => surface.edit_brief(text.clone())?,
-        Request::Keep { asset, .. } => surface.keep(asset)?,
-        Request::Remove { asset, .. } => surface.remove(asset)?,
-        Request::ReopenHandoff { .. } => surface.reopen()?,
+        } => (
+            surface.record_reference_suggestion(asset, compared_with, text.clone()),
+            "Agent saved a reference suggestion.",
+        ),
+        Request::Select { asset, .. } => (surface.select(asset), "Agent selected an image."),
+        Request::Compare { first, second, .. } => {
+            (surface.compare(first, second), "Agent set a comparison.")
+        }
+        Request::EditBrief { text, .. } => {
+            (surface.edit_brief(text.clone()), "Agent updated the brief.")
+        }
+        Request::Keep { asset, .. } => (surface.keep(asset), "Agent kept an image with the draft."),
+        Request::Remove { asset, .. } => (
+            surface.remove(asset),
+            "Agent removed an image from the draft.",
+        ),
+        Request::ReopenHandoff { .. } => (surface.reopen(), "Agent reopened the handoff."),
     };
-    if matches!(change, Change::Applied) && request.is_write() {
-        let message = match request {
-            Request::Select { .. } => "Agent selected an image.",
-            Request::Compare { .. } => "Agent set a comparison.",
-            Request::EditBrief { .. } => "Agent updated the brief.",
-            Request::Keep { .. } => "Agent kept an image with the draft.",
-            Request::Remove { .. } => "Agent removed an image from the draft.",
-            Request::ReopenHandoff { .. } => "Agent reopened the handoff.",
-            Request::RecordReferenceSuggestion { .. } => "Agent saved a reference suggestion.",
-            Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => {
-                unreachable!()
-            }
-        };
+    if matches!(change, Ok(Change::Applied)) {
         surface.note_write(message);
     }
-    Ok(change)
+    change
 }
 
 #[cfg(test)]
@@ -1055,6 +1035,21 @@ mod tests {
             id: "read-1".into(),
             request: Request::Read { limit: None },
         }
+    }
+
+    #[test]
+    fn zero_revision_still_requires_edit_and_reads_do_not_record_writes() {
+        let mut fake = Fake::new();
+        fake.access.activate(AccessMode::Read).unwrap();
+        let mut command = read_command(&fake);
+        command.request = Request::Read { limit: Some(1) };
+        assert!(matches!(evaluate(&mut fake, command.clone()),
+            Reply::Ok { result: ResultPayload::Read { assets, .. }, .. } if assets.len() == 1));
+        command.request = Request::ReopenHandoff {
+            expected_revision: 0,
+        };
+        assert!(matches!(evaluate(&mut fake, command), Reply::Denied { .. }));
+        assert_eq!((fake.notes, fake.writes), (0, 0));
     }
 
     #[test]
