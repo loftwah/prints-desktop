@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from rune_replay import BINARY, ROOT
+from rune_replay import BINARY, ROOT, record_inventory
 
 
 def tap(t, key):
@@ -24,6 +24,7 @@ def run(folder, events, seconds, snapshot=None):
     if snapshot:
         command += ["--snap", snapshot]
     subprocess.run(command, cwd=ROOT, check=True, timeout=60)
+    record_inventory(folder / "tree.json", events)
 
 
 def shots(path):

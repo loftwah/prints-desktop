@@ -36,6 +36,8 @@ Use the smallest check that exercises the affected behaviour. Rust’s unit chec
 | Portable archive comparison handoff | `python3 scripts/check-comparison-handoff.py` |
 | Oyster connection and library | `python3 scripts/check-connected-workspace.py` |
 
+When changing an interaction, update its [control lookup](docs/interaction-inventory.md#control-lookup) and run the affected fixture on the package. Record any outstanding platform checks with the existing release evidence. The full inventory is optional.
+
 The Python checks use the debug build from `cargo build --locked` by default.
 To check the app you plan to distribute, point `PRINTS_BINARY` at its executable.
 For example, after unpacking the Mac ZIP in the current directory, run

@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 
-from rune_replay import BINARY, ROOT
+from rune_replay import BINARY, ROOT, record_inventory
 
 ASSET = (ROOT / "assets/horizon.jpg").read_bytes()
 # A second, distinct output proves an export stays bound to the item chosen
@@ -365,6 +365,9 @@ def main():
                 finish = "4.30"
             elif options.catalogue_fail:
                 actions += [
+                    # The additional recovery text pushes the report below the viewport.
+                    # Scroll inside the inspector before opening the review.
+                    (3.08, "wheel", {"x": 940, "y": 560, "dy": -275}),
                     (3.30, "tap", {"key": "report-details"}),
                     (3.80, "tap", {"key": "copy-report"}),
                     (4.20, "tap", {"key": "hosted-preview"}),
@@ -506,6 +509,7 @@ def main():
                 OysterFixture.chunk_release.set()
             server.shutdown()
 
+        record_inventory(tree, json.loads(steps.read_text()))
         contents = tree.read_text()
         nodes = json.loads(contents)
         assert KEY not in contents
@@ -588,7 +592,7 @@ def main():
                 assert export_path.read_bytes() == ASSET
                 if options.catalogue_fail == "temporary":
                     assert "http 502" in report
-                    assert "temporarily unavailable" in contents
+                    assert "Model discovery is unavailable for this connection. Your library is still available." in contents
                 elif options.catalogue_fail == "malformed":
                     assert "malformed" in contents
                 elif options.catalogue_fail == "permission":

@@ -56,3 +56,5 @@ The packaged binary supports the Rune screenshot and element-tree commands. Use 
 ```
 
 A tooling invocation without a verification directory uses temporary preferences. An explicit verification directory is separate from normal app preferences. Use fictional or public inputs when sharing a capture. Tooling profiles use session-only Oyster keys. [Rune tooling reference](https://github.com/anomalyco/rune/blob/e725e066548688ad1bb1f38ce64ae73f06ec0968/crates/rune/README.md#agent-tooling-headless-no-window-same-renderer-fixed-virtual-clock)
+
+For the packaged fixtures, desktop replay and remaining verification gaps, see the [interaction inventory](interaction-inventory.md).
