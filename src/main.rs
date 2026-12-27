@@ -2624,7 +2624,29 @@ fn fullscreen(s: &Studio, p: Ink) -> El {
     );
     if let Ok(image) = copyable(s) {
         // Copy pixels only. No file path, address or second export flow.
-        stage = stage.image_menu(rune::ImageMenu::new(image));
+        let source = image.id();
+        let selected = asset.id().clone();
+        stage = stage.on_secondary_press(
+            move |_: &mut Studio, press: rune::PointerPress, tx: &mut Tx| {
+                let menu =
+                    rune::PopupMenu::new().item(rune::PopupItem::new("copy-image", "Copy Image"));
+                let selected = selected.clone();
+                tx.popup_menu(menu, press, move |s: &mut Studio, pick, tx| {
+                    if pick != Some("copy-image") || s.screen != Screen::Preview {
+                        return;
+                    }
+                    if s.selected
+                        .and_then(|i| s.assets.get(i))
+                        .is_some_and(|a| a.id() == &selected)
+                        && copyable(s).is_ok_and(|image| image.id() == source)
+                    {
+                        copy_image(s, tx);
+                    } else {
+                        s.status = "The print changed. Choose Copy Image again.".into();
+                    }
+                });
+            },
+        );
     }
     col()
         .key("full-view")

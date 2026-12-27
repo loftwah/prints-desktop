@@ -297,7 +297,15 @@ fn copy_selected_still_and_preserve_clipboard_on_refusal() {
     app.0.frame(1. / 60.);
     assert_eq!(app.0.state.status, "Image copied.");
     let revision = board.revision();
-    app.click("next-print");
+    app.0.secondary_down(460., 300.);
+    app.0.secondary_up(460., 300.);
+    app.0.frame(0.);
+    assert!(app.0.popup_menu().is_some());
+    app.0.state.step(1);
+    app.0.resolve_popup(Some("copy-image")).unwrap();
+    app.0.frame(0.);
+    assert_eq!(board.revision(), revision);
+    assert!(app.0.state.status.starts_with("The print changed"));
     assert_ne!(app.0.state.selected, Some(index));
     app.0
         .state
@@ -309,6 +317,15 @@ fn copy_selected_still_and_preserve_clipboard_on_refusal() {
     board.fail_writes(Some("test refusal"));
     app.key(Key::Command('c'));
     app.0.frame(1. / 60.);
+    assert_eq!(board.revision(), revision);
+    assert!(app.0.state.status.starts_with("Couldn’t copy"));
+    app.0.state.status.clear();
+    app.0.secondary_down(460., 300.);
+    app.0.secondary_up(460., 300.);
+    app.0.frame(0.);
+    app.0.resolve_popup(Some("copy-image")).unwrap();
+    app.0.frame(0.);
+    app.0.frame(0.);
     assert_eq!(board.revision(), revision);
     assert!(app.0.state.status.starts_with("Couldn’t copy"));
     board.fail_writes(None);
