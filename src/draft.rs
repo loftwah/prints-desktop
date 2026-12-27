@@ -269,6 +269,7 @@ pub(crate) fn resolve(assets: &[Print], entries: &[DraftAsset]) -> Vec<usize> {
 }
 
 pub(crate) fn persist(studio: &mut Studio) -> bool {
+    let started = std::time::Instant::now();
     studio.open_local_library();
     let library = studio
         .assets
@@ -296,7 +297,7 @@ pub(crate) fn persist(studio: &mut Studio) -> bool {
             }
         }
     }
-    studio.working.write(&Workspace {
+    let saved = studio.working.write(&Workspace {
         text: studio.draft.text.clone(),
         cleared_text: studio.working.cleared_text.clone(),
         library,
@@ -304,7 +305,11 @@ pub(crate) fn persist(studio: &mut Studio) -> bool {
         shots: crate::board::snapshot(studio),
         references: studio.working.references.clone(),
         workspace_id: studio.working.workspace_id.clone(),
-    })
+    });
+    studio
+        .diagnostics
+        .save(saved.then(|| studio.revision()), started);
+    saved
 }
 
 pub(crate) fn clear(studio: &mut Studio, tx: &mut Tx) {

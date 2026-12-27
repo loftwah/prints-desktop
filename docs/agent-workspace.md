@@ -58,3 +58,22 @@ The packaged binary supports the Rune screenshot and element-tree commands. Use 
 A tooling invocation without a verification directory uses temporary preferences. An explicit verification directory is separate from normal app preferences. Use fictional or public inputs when sharing a capture. Tooling profiles use session-only Oyster keys. [Rune tooling reference](https://github.com/anomalyco/rune/blob/e725e066548688ad1bb1f38ce64ae73f06ec0968/crates/rune/README.md#agent-tooling-headless-no-window-same-renderer-fixed-virtual-clock)
 
 For the packaged fixtures, desktop replay and remaining verification gaps, see the [interaction inventory](interaction-inventory.md).
+
+## Check what Prints saved
+
+Open the connection screen and choose **Developer diagnostics**. This works offline. Start event capture before reproducing a problem and stop it afterwards. A new capture clears the last one. The newest 16 events stay in memory with a sequence number, elapsed microseconds and a count of older events dropped. Closing the app clears them. The connection report keeps its own recent request history. Capture does not send a request to Oyster.
+
+Compare the live workspace revision with the revision observed at the last successful save in this session. A blank value means no successful save was observed here. An unsuccessful save keeps the earlier revision. Selecting a different print can change the live revision without changing the saved draft. Read the save status before deciding to retry.
+
+Review the fields before choosing **Copy diagnostics**. The local JSON includes release and renderer details, connection outcomes, command names and save information. It leaves out the brief, images, paths and credentials. To show someone a problem, include the package checksum, the action, what you expected, what happened and the relevant sequence numbers. Share only the reviewed copy. Nothing connects to Composer automatically.
+
+An existing authorised local client can request the same bundle through the packaged command.
+
+```sh
+printf '%s\n' '{"id":"inspect","request":{"op":"diagnostics"}}' |
+  "$PRINTS" workspace --grant "$GRANT"
+```
+
+For a local MCP client, run `python3 scripts/diagnostics-mcp.py "$PRINTS" "$GRANT"` over standard input and output from this checkout. The single tool, `prints_diagnostics`, takes no arguments and calls the packaged command. It cannot edit, export originals or run generation. Treat the grant path as private. The existing workspace grant may carry wider permissions. Revoking it stops the next read. A remote agent gets no access through this adapter.
+
+[How Prints identifies the renderer](renderer-diagnostics.md)

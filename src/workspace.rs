@@ -344,6 +344,7 @@ pub(crate) struct Command {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Request {
     Discover {},
+    Diagnostics {},
     Read {
         limit: Option<usize>,
     },
@@ -393,7 +394,10 @@ impl Request {
     // A revision (including zero) always requires edit access.
     fn expected_revision(&self) -> Option<u64> {
         match self {
-            Self::Discover {} | Self::Read { .. } | Self::ReadReferenceNotes { .. } => None,
+            Self::Diagnostics {}
+            | Self::Discover {}
+            | Self::Read { .. }
+            | Self::ReadReferenceNotes { .. } => None,
             Self::Select {
                 expected_revision, ..
             }
@@ -417,10 +421,22 @@ impl Request {
     }
 }
 
-pub(crate) const OPERATIONS: [&str; 10] = [
+pub(crate) fn operations(mode: AccessMode) -> Vec<String> {
+    OPERATIONS
+        .iter()
+        .take(if mode == AccessMode::Edit {
+            OPERATIONS.len()
+        } else {
+            4
+        })
+        .map(|s| (*s).into())
+        .collect()
+}
+pub(crate) const OPERATIONS: [&str; 11] = [
     "discover",
     "read",
     "read_reference_notes",
+    "diagnostics",
     "select",
     "compare",
     "edit_brief",
@@ -463,6 +479,9 @@ pub(crate) enum Reply {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub(crate) enum ResultPayload {
+    Diagnostics {
+        bundle: serde_json::Value,
+    },
     Discover {
         workspace: WorkspaceId,
         mode: AccessMode,
@@ -536,6 +555,7 @@ pub(crate) enum Change {
 /// The native surface an agent may touch. Every method is intentionally narrow:
 /// there is no path, original, URL, credential or export capability here.
 pub(crate) trait Surface {
+    fn diagnostics(&self) -> serde_json::Value;
     fn workspace_id(&self) -> &WorkspaceId;
     fn access(&self) -> &AgentAccess;
     fn access_mut(&mut self) -> &mut AgentAccess;
@@ -641,18 +661,13 @@ pub(crate) fn evaluate<S: Surface>(surface: &mut S, command: Command) -> Reply {
         },
         Ok(Change::Applied) => {
             let result = match &command.request {
+                Request::Diagnostics {} => ResultPayload::Diagnostics {
+                    bundle: surface.diagnostics(),
+                },
                 Request::Discover {} => ResultPayload::Discover {
                     workspace: surface.workspace_id().clone(),
                     mode,
-                    operations: OPERATIONS
-                        .iter()
-                        .take(if mode == AccessMode::Edit {
-                            OPERATIONS.len()
-                        } else {
-                            3
-                        })
-                        .map(|name| (*name).into())
-                        .collect(),
+                    operations: operations(mode),
                 },
                 Request::Read { limit } => {
                     let snapshot = surface.snapshot(limit.unwrap_or(MAX_PAGE));
@@ -724,7 +739,8 @@ fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
         Ok(())
     };
     match request {
-        Request::Discover {}
+        Request::Diagnostics {}
+        | Request::Discover {}
         | Request::ReadReferenceNotes { .. }
         | Request::ReopenHandoff { .. } => Ok(()),
         Request::RecordReferenceSuggestion {
@@ -787,7 +803,10 @@ fn validate<S: Surface>(request: &Request, surface: &S) -> Result<(), Reply> {
 
 fn execute<S: Surface>(surface: &mut S, request: &Request) -> Result<Change, Fault> {
     let (change, message) = match request {
-        Request::Discover {} | Request::Read { .. } | Request::ReadReferenceNotes { .. } => {
+        Request::Diagnostics {}
+        | Request::Discover {}
+        | Request::Read { .. }
+        | Request::ReadReferenceNotes { .. } => {
             return Ok(Change::Applied);
         }
         Request::RecordReferenceSuggestion {
@@ -892,6 +911,9 @@ mod tests {
     }
 
     impl Surface for Fake {
+        fn diagnostics(&self) -> serde_json::Value {
+            serde_json::json!({"fixture":true})
+        }
         fn workspace_id(&self) -> &WorkspaceId {
             &self.workspace
         }

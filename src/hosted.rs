@@ -1320,7 +1320,7 @@ impl Hosted {
     /// A deliberately local report. Every field is typed or fixed; no key,
     /// header, body, path, host, Computer, installation, artwork or prompt is
     /// read from the request or the loaded library.
-    fn report(&self) -> String {
+    pub(super) fn report(&self) -> String {
         let mut out = String::new();
         out.push_str("Prints Desktop connection report\n");
         out.push_str(&format!("App: {}\n", env!("CARGO_PKG_VERSION")));
@@ -1506,7 +1506,19 @@ pub(super) fn poll(s: &mut Studio, _: f64, tx: &mut Tx) -> bool {
     let library = s.hosted.request.take();
     if let Some(envelope) = library {
         updated = true;
+        let start = std::time::Instant::now();
         apply_library(s, tx, envelope);
+        s.diagnostics.record(
+            "library_reply",
+            if s.hosted.last_failure.is_some() {
+                "failed"
+            } else if s.hosted.connected() {
+                "connected"
+            } else {
+                "offline"
+            },
+            start,
+        );
     }
     // Observed chunks and the final answer arrive on the same waker but in
     // separate slots, so a late progress event cannot swallow a completion.
@@ -2107,7 +2119,8 @@ fn status(h: &Hosted, p: Ink) -> El {
 
 /// Deliberate, local evidence. The same string shown for review is the one
 /// `Tx::copy` writes; nothing is sent upstream or filed automatically.
-fn report_panel(h: &Hosted, p: Ink) -> El {
+fn report_panel(s: &Studio, p: Ink) -> El {
+    let h = &s.hosted;
     let mut panel = col()
         .key("connection-report")
         .w_full()
@@ -2166,6 +2179,70 @@ fn report_panel(h: &Hosted, p: Ink) -> El {
                 ),
         );
     }
+    panel = panel.child(action(
+        "diagnostics",
+        if s.diagnostics.expanded {
+            "Hide developer diagnostics"
+        } else {
+            "Developer diagnostics"
+        },
+        p,
+        false,
+        |s, _| s.diagnostics.expanded = !s.diagnostics.expanded,
+    ));
+    if s.diagnostics.expanded {
+        let bundle = crate::diagnostics::bundle(s);
+        let body = serde_json::to_string_pretty(&bundle).expect("diagnostic JSON");
+        let copy = body.clone();
+        panel = panel
+            .child(
+                label(
+                    "Local only. Starting a capture clears earlier events. Review before sharing.",
+                    12.0,
+                    500.0,
+                    p.muted,
+                )
+                .wrap(),
+            )
+            .child(action(
+                "toggle-capture",
+                if s.diagnostics.capturing {
+                    "Stop capture"
+                } else {
+                    "Start event capture"
+                },
+                p,
+                false,
+                |s, _| s.diagnostics.toggle(),
+            ))
+            .child(action(
+                "copy-diagnostics",
+                "Copy diagnostics",
+                p,
+                false,
+                move |s, tx| {
+                    tx.copy(copy.clone());
+                    s.hosted.status = "Diagnostics copied locally.".into();
+                },
+            ))
+            .child(
+                col()
+                    .key("diagnostics-scroll")
+                    .w_full()
+                    .h(220.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .child(
+                        text(body)
+                            .key("diagnostics-text")
+                            .font(TextStyle::new(12.0, 450.0))
+                            .color(p.primary)
+                            .wrap(),
+                    ),
+            );
+    }
     panel
 }
 
@@ -2200,6 +2277,8 @@ pub(super) fn connection(s: &Studio, p: Ink) -> El {
                 p,
                 false,
                 |s, tx| {
+                    s.diagnostics
+                        .record("connection", "disconnect", std::time::Instant::now());
                     s.hosted.disconnect();
                     s.lock_connected(tx);
                 },
@@ -2280,7 +2359,7 @@ pub(super) fn connection(s: &Studio, p: Ink) -> El {
         .gap(20.0)
         .child(title)
         .child(form)
-        .child(report_panel(h, p))
+        .child(report_panel(s, p))
         .child(
             label(
                 "Use a named App key with apps.read for this Prints installation.",
@@ -2750,7 +2829,7 @@ pub(super) fn library(s: &Studio, p: Ink) -> El {
                 ));
         }
     }
-    detail = detail.child(catalogue).child(report_panel(h, p));
+    detail = detail.child(catalogue).child(report_panel(s, p));
     let status_row = row()
         .w_full()
         .gap(10.0)

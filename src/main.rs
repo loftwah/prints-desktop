@@ -15,7 +15,9 @@ mod comparison;
 mod comparison_handoff;
 mod connected_asset;
 use connected_asset::{Identity, Provenance};
+mod diagnostics;
 mod disk;
+mod renderer_diagnostics;
 use disk::OriginalWrite;
 mod draft;
 mod hosted;
@@ -309,6 +311,7 @@ enum LocalExport {
 }
 
 struct Studio {
+    diagnostics: diagnostics::Diagnostics,
     shelf: Shelf,
     screen: Screen,
     assets: Vec<Print>,
@@ -399,6 +402,7 @@ impl Studio {
             agent: AgentAccess::off(working.workspace_id.clone()),
             bridge: agent_bridge::Bridge::default(),
             agent_focus: None,
+            diagnostics: Default::default(),
             agent_save: false,
             favourites,
             theme_light,
@@ -1292,6 +1296,9 @@ impl Studio {
 }
 
 impl Surface for Studio {
+    fn diagnostics(&self) -> serde_json::Value {
+        diagnostics::bundle(self)
+    }
     fn workspace_id(&self) -> &WorkspaceId {
         self.agent.workspace()
     }
@@ -1852,7 +1859,7 @@ fn poll(s: &mut Studio, time: f64, tx: &mut Tx) -> bool {
     }
     if let Some(mut call) = s.bridge.take() {
         let request = std::mem::take(&mut call.request);
-        let mut response = workspace::evaluate_value(s, request);
+        let mut response = diagnostics::command(s, request);
         if s.agent_save {
             s.agent_save = false;
             if !draft::persist(s) {
@@ -2936,6 +2943,7 @@ fn main() {
     navigation::items()
         .into_iter()
         .fold(app, App::menu_item)
+        .compositor(renderer_diagnostics::Observer::default())
         .run();
 }
 
