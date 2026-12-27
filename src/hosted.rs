@@ -2194,7 +2194,16 @@ fn report_panel(s: &Studio, p: Ink) -> El {
         let bundle = crate::diagnostics::bundle(s);
         let body = serde_json::to_string_pretty(&bundle).expect("diagnostic JSON");
         let copy = body.clone();
+        let summary = format!(
+            "Prints {} · {} ({}) · {} events · {} dropped",
+            env!("CARGO_PKG_VERSION"),
+            bundle["renderer"]["actual"].as_str().unwrap_or("unknown"),
+            bundle["renderer"]["reason"].as_str().unwrap_or("unknown"),
+            bundle["capture"]["events"].as_array().map_or(0, Vec::len),
+            bundle["capture"]["dropped"]
+        );
         panel = panel
+            .child(label(summary, 14.0, 600.0, p.primary).wrap())
             .child(
                 label(
                     "Local only. Starting a capture clears earlier events. Review before sharing.",

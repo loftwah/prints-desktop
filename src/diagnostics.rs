@@ -56,12 +56,26 @@ impl Diagnostics {
     }
 }
 
+// Hash only the running binary, once per process on the first explicit inspection.
+fn executable_checksum() -> Option<&'static str> {
+    static DIGEST: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    DIGEST
+        .get_or_init(|| {
+            let file = std::fs::File::open(std::env::current_exe().ok()?).ok()?;
+            let mut hash = blake3::Hasher::new();
+            hash.update_reader(file).ok()?;
+            Some(hash.finalize().to_hex().to_string())
+        })
+        .as_deref()
+}
+
 pub(crate) fn bundle(s: &Studio) -> Value {
     let d = &s.diagnostics;
     let mode = s.agent.mode();
     let operations = mode.map(workspace::operations).unwrap_or_default();
     json!({
         "format":"prints-diagnostics/1",
+        "executableBlake3":executable_checksum(),
         "release":env!("CARGO_PKG_VERSION"),
         "source":option_env!("PRINTS_SOURCE_REVISION").filter(|r|r.len()==40 && r.bytes().all(|b|b.is_ascii_hexdigit())),
         "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
