@@ -22,3 +22,16 @@ inspector can be hidden. Both offline collections are available at first launch.
 
 See the [artwork credit](assets/README.md) and the
 [workspace direction](docs/native-workspace.md).
+
+## Control surfaces
+
+The tilted instant print marks the archive. A fine edge, soft highlight and
+short shadow separate actions from the workspace. The title bar and system
+dialogs use the operating system’s own appearance. The image, comparison
+divider, filmstrip, text fields, transfer details and permissions stay on
+opaque surfaces so the image cannot affect a decision or a grant.
+
+Choose **Solid controls** in the sidebar or comparison toolbar. Both use
+the same saved preference. When Rune reports higher contrast or reduced
+transparency, the workspace uses solid controls until the system setting
+changes. The user’s preference survives that override.

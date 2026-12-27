@@ -375,3 +375,27 @@ fn oversized_and_corrupt_originals_cannot_be_copied() {
         assert!(Picture::new(bytes.into(), &cache).image.wait().is_err());
     }
 }
+
+#[test]
+fn solid_controls_follow_the_user_across_views_and_respect_system_overrides() {
+    let mut app = AppTest::new((940.0, 660.0), false);
+    app.click("solid-controls");
+    assert!(app.0.state.comparison_solid);
+    app.click("compare-editions");
+    app.click("comparison-solid");
+    app.key(Key::Escape);
+    assert!(!app.0.state.comparison_solid);
+    app.0.set_system_reduced_transparency(true);
+    app.0.frame(1.0 / 60.0);
+    app.click("solid-controls");
+    assert!(!app.0.state.comparison_solid);
+    app.0.set_system_reduced_transparency(false);
+    app.0.set_system_increased_contrast(true);
+    app.0.frame(1.0 / 60.0);
+    app.click("solid-controls");
+    assert!(!app.0.state.comparison_solid);
+    app.0.set_system_increased_contrast(false);
+    app.0.frame(1.0 / 60.0);
+    app.click("solid-controls");
+    assert!(app.0.state.comparison_solid);
+}

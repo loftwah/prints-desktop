@@ -273,22 +273,15 @@ pub(crate) fn view(s: &Studio, pair: Pair, p: Ink) -> El {
                 .padding(8.0)
                 .items_center()
                 .gap(8.0)
-                .fill(if s.comparison_solid { p.rail } else { p.panel })
-                .border(1.0, if s.comparison_solid { p.muted } else { p.line })
+                .fill(if p.solid { p.rail } else { p.panel })
+                .border(1.0, if p.solid { p.muted } else { p.line })
                 .radius(10.0)
                 .child(viewer::controls(&s.viewer, p, s.viewer.active(), true))
-                .child(viewer::toggle(
-                    "comparison-solid",
-                    "Solid comparison controls",
-                    "Solid controls",
-                    s.comparison_solid,
-                    p,
-                    |s, _| s.toggle_comparison_solid(),
-                ))
+                .child(crate::solid_switch("comparison-solid", p))
         }))
         .children(s.comparison_appearance_error.then(|| {
             label(
-                "The comparison appearance could not be saved.",
+                "The control appearance could not be saved.",
                 13.0,
                 600.0,
                 p.primary,

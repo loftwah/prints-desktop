@@ -104,6 +104,7 @@ These are the Rune keys behind the rows above, checked against the packaged tree
 | locate-original, refresh-original, remove-local, choose-comparison, compare-local, clear-comparison | C02, C04. Refresh #25, clear #27. |
 | copy-image | Full view. Copy the loaded still with the button, Command-C or the image menu. [Clipboard and refusal tests](../src/ui_states.rs). |
 | featured-image, preview, next-print, previous-print, close-preview, export, export-preview | C01, C28, M. Previous #27. Additional OS dialog paths #4. |
+| solid-controls | Navigation. Shares the comparison toolbar preference. Reduced transparency or higher contrast uses solid controls without changing the saved choice. |
 | compare-editions, compare-square, close-comparison, comparison-solid, comparison-material, viewer-100, viewer-active-pane, viewer-background, viewer-fit, viewer-link, viewer-zoom-in, viewer-zoom-out, viewer-pane-* | C01, C03, C28, M. Camera and appearance effects #27. |
 | reference-note-*, reference-purpose, reference-reason, reference-candidate, reference-selected, reference-rejected, save-reference-note, cancel-reference-note, resume-reference-*, use-reference-*, find-reference-* | C03, C28, M. Unproved note and recovery changes #25. |
 | draft, draft-input, draft-shortlist, draft-open-*, draft-remove-*, clear-draft, restore-cleared-draft, keep-with-draft, use-prompt, save-comparison-handoff, open-comparison-handoff | C02, C03, C28, M. Scroll to overflow and actual handoff dialog #4. |

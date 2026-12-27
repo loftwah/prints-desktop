@@ -550,7 +550,8 @@ fn tool(
     p: Ink,
     handler: impl Fn(&mut Studio, &mut Tx) + 'static,
 ) -> El {
-    el().key(key.to_owned())
+    p.control(el(), false)
+        .key(key.to_owned())
         .role("button")
         .label(name.into())
         .focusable(true)
@@ -558,9 +559,7 @@ fn tool(
         .cursor(Cursor::Pointer)
         .h(30.0)
         .px(9.0)
-        .radius(6.0)
-        .fill(p.field)
-        .hover(p.line)
+        .radius(9.0)
         .center()
         .child(label(face, 12.0, 600.0, p.primary))
         .on_press_tx(handler)
@@ -574,7 +573,8 @@ pub(crate) fn toggle(
     p: Ink,
     handler: impl Fn(&mut Studio, &mut Tx) + 'static,
 ) -> El {
-    el().key(key.to_owned())
+    p.control(el(), on)
+        .key(key.to_owned())
         .role("switch")
         .label(name.to_owned())
         .checked(on)
@@ -583,9 +583,7 @@ pub(crate) fn toggle(
         .cursor(Cursor::Pointer)
         .h(30.0)
         .px(9.0)
-        .radius(6.0)
-        .fill(if on { p.accent } else { p.field })
-        .hover(p.line)
+        .radius(9.0)
         .center()
         .child(label(
             face,

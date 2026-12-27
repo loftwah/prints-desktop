@@ -1623,6 +1623,9 @@ impl ImportBatch {
 
 #[derive(Clone, Copy)]
 struct Ink {
+    solid: bool,
+    system_solid: bool,
+    light: bool,
     bg: Color,
     rail: Color,
     panel: Color,
@@ -1646,7 +1649,7 @@ fn c(value: u32) -> Color {
 }
 
 impl Ink {
-    fn new(light: bool) -> Self {
+    fn new(light: bool, solid: bool, system_solid: bool) -> Self {
         let hex = if light {
             [
                 0xffffff, 0xeeeeee, 0xf6f6f6, 0xe7e7e7, 0xe7e7e7, 0xb6b6b6, 0x2a202c, 0x635465,
@@ -1671,6 +1674,9 @@ impl Ink {
             on_accent,
         ] = hex.map(c);
         Self {
+            light,
+            system_solid,
+            solid: solid || system_solid,
             bg,
             rail,
             panel,
@@ -1682,6 +1688,44 @@ impl Ink {
             accent,
             on_accent,
         }
+    }
+    // Only controls above a known opaque surface use translucency. Neither the
+    // image nor the text inspector is an input to the material.
+    fn control(self, item: El, selected: bool) -> El {
+        let face = if selected { self.accent } else { self.field };
+        let ink = if selected {
+            self.on_accent
+        } else {
+            self.primary
+        };
+        // A white label on the light theme's dark accent loses contrast
+        // when lightened. Darken its interaction states instead.
+        let tint = if self.light && selected {
+            Color::BLACK
+        } else {
+            ink
+        };
+        if self.solid {
+            return item
+                .fill(face)
+                .border(1.0, if selected { self.accent } else { self.muted })
+                .hover_fill(face.mix(tint, 0.04))
+                .press_fill(face.mix(tint, 0.07));
+        }
+        let rim = if self.light { c(0x939393) } else { c(0xb5a9cd) };
+        item.fill(face.alpha(if selected { 1.0 } else { 0.83 }))
+            .border(1.0, rim.alpha(if self.light { 0.52 } else { 0.23 }))
+            .gradient(
+                Color::WHITE.alpha(match (self.light, selected) {
+                    (true, true) => 0.025,
+                    (true, false) => 0.65,
+                    _ => 0.055,
+                }),
+                Color::TRANSPARENT,
+            )
+            .shadow(1.0, 3.0, Color::BLACK.alpha(0.14))
+            .hover_fill(face.mix(tint, 0.04))
+            .press_fill(face.mix(tint, 0.08))
     }
 }
 
@@ -1698,12 +1742,9 @@ fn action(
     filled: bool,
     handler: impl Fn(&mut Studio, &mut Tx) + 'static,
 ) -> El {
-    let (background, foreground) = if filled {
-        (p.accent, p.on_accent)
-    } else {
-        (p.field, p.primary)
-    };
-    el().key(key.to_owned())
+    let foreground = if filled { p.on_accent } else { p.primary };
+    p.control(el(), filled)
+        .key(key.to_owned())
         .role("button")
         .label(name.to_owned())
         .focusable(true)
@@ -1711,10 +1752,8 @@ fn action(
         .cursor(Cursor::Pointer)
         .h(36.0)
         .px(12.0)
-        .radius(7.0)
+        .radius(11.0)
         .center()
-        .fill(background)
-        .hover(if filled { p.accent.alpha(0.82) } else { p.line })
         .child(label(name, 12.0, 600.0, foreground))
         .on_press_tx(handler)
 }
@@ -1726,8 +1765,12 @@ fn nav(
     p: Ink,
     run: impl Fn(&mut Studio, &mut Tx) + 'static,
 ) -> El {
-    row()
-        .key(key.to_owned())
+    let item = if active {
+        p.control(row(), false)
+    } else {
+        row().hover(p.field).press(p.line)
+    };
+    item.key(key.to_owned())
         .w_full()
         .h(36.0)
         .items_center()
@@ -1738,9 +1781,7 @@ fn nav(
         .focusable(true)
         .focus_ring(2.0, 2.0, p.accent)
         .cursor(Cursor::Pointer)
-        .radius(7.0)
-        .fill(if active { p.field } else { p.rail })
-        .hover(p.field)
+        .radius(11.0)
         .child(el().size(4.0, 16.0).radius(2.0).fill(if active {
             p.accent
         } else {
@@ -1990,25 +2031,66 @@ fn render_photo(
     }
 }
 
+fn solid_switch(key: &str, p: Ink) -> El {
+    if p.system_solid {
+        return el().key(key.to_owned()).h(30.0).center().child(label(
+            "Solid by system",
+            11.0,
+            600.0,
+            p.primary,
+        ));
+    }
+    viewer::toggle(
+        key,
+        "Solid controls",
+        if p.solid {
+            "Solid controls  ✓"
+        } else {
+            "Solid controls"
+        },
+        p.solid,
+        p,
+        |s, _| s.toggle_comparison_solid(),
+    )
+}
+
 fn rail(s: &Studio, p: Ink) -> El {
     let heading = row()
         .gap(9.0)
         .items_center()
         .child(
-            el().size(24.0, 24.0)
-                .radius(12.0)
-                .border(1.5, p.accent)
-                .center()
-                .child(el().size(7.0, 7.0).radius(4.0).fill(p.accent)),
+            col()
+                .size(27.0, 31.0)
+                .rotate(-0.11)
+                .radius(4.0)
+                .padding(3.0)
+                .fill(p.accent)
+                .child(
+                    el().size(21.0, 19.0)
+                        .radius(2.0)
+                        .fill(p.on_accent)
+                        .center()
+                        .child(el().size(10.0, 10.0).radius(5.0).fill(p.accent)),
+                ),
         )
         .child(label("Prints", 23.0, 650.0, p.primary));
-    col()
-        .key("navigation")
+    let rail = if p.solid {
+        col().fill(p.rail)
+    } else {
+        col().fill(p.rail).gradient(
+            if p.light {
+                Color::WHITE.alpha(0.93)
+            } else {
+                c(0xa385cf).alpha(0.08)
+            },
+            Color::TRANSPARENT,
+        )
+    };
+    rail.key("navigation")
         .w(164.0)
         .h_full()
         .padding(15.0)
         .gap(6.0)
-        .fill(p.rail)
         .border_sides([0.0, 1.0, 0.0, 0.0], p.line)
         .child(heading)
         .child(el().h(18.0))
@@ -2072,6 +2154,11 @@ fn rail(s: &Studio, p: Ink) -> El {
             },
         ))
         .child(el().grow(1.0))
+        .child(solid_switch("solid-controls", p))
+        .children(
+            s.comparison_appearance_error
+                .then(|| label("Setting not saved", 11.0, 600.0, p.primary)),
+        )
         .child(nav(
             "theme",
             if s.theme_light {
@@ -2886,7 +2973,11 @@ fn drafting(s: &Studio, p: Ink) -> El {
 
 fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
     s.viewer.set_device_scale(cx.env().scale);
-    let p = Ink::new(s.theme_light);
+    let p = Ink::new(
+        s.theme_light,
+        s.comparison_solid,
+        cx.system_reduced_transparency() || cx.system_increased_contrast(),
+    );
     let mut shell = row().key("workspace").h_full().w_full().fill(p.bg);
     if s.screen == Screen::Preview {
         return shell.child(fullscreen(s, p));
