@@ -40,7 +40,8 @@ impl LocalImages {
             }),
             self.thumbnails.poll(thumbnails, cache, |path, cache| {
                 let original = read_original(path)?;
-                let image = cache.load_scaled(original.bytes, 192.0, 2.0);
+                let image =
+                    cache.load_scaled_with_limits(original.bytes, 192.0, 2.0, crate::DECODE_LIMITS);
                 let _ = image.wait();
                 Ok(image)
             }),

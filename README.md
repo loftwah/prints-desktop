@@ -26,13 +26,17 @@ With an authorised Oyster connection, bring a saved Prints recipe into the
 draft. Use the browser board to make a reference sheet and timed video
 prompt for web Prints. Or [render a local MP4 against your WAV](https://github.com/loftwah/composer-media-studio/blob/main/docs/prints-board.md).
 
+## Copy a print
+
+Open a still image in full view and choose **Copy Image**. You can also right-click the image or press Command-C on Mac. Paste it into a presentation or a message. Prints copies the loaded pixels at full resolution, even when you zoom in. For the original file with its metadata, choose **Export original**.
+
 ## Quickstarts
 
 - **Desktop.** [Download the matching archive](#get-the-preview) and [open Prints](https://prints.loftwah.com/guide#install). In **Creative Archive**, pick **Higher Than Before**, choose **Compare formats**, then return to the contact sheet and choose **Export original**.
 - **Build from GitHub.** Install [Rust with rustup](https://rustup.rs/) and check the [platform prerequisites](CONTRIBUTING.md#platform-setup). Clone the release tag and run the locked build.
 
   ```sh
-  git clone --branch v0.7.2 --depth 1 https://github.com/loftwah/prints-desktop.git
+  git clone --branch v0.7.3 --depth 1 https://github.com/loftwah/prints-desktop.git
   cd prints-desktop
   cargo run --locked
   ```
@@ -89,7 +93,7 @@ recovers the most recent cleared brief, including after reopening.
 
 ## Get the preview
 
-Get the [v0.7.2 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.7.2) for [local diagnostics](docs/agent-workspace.md), storyboards, offline remixing and saved Prints recipes. The [v0.6.1 preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) contains the earlier Linux and Windows archives. Each release includes SHA-256 checksums and platform evidence.
+Get the [v0.7.3 Apple Silicon preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.7.3) for [local diagnostics](docs/agent-workspace.md), storyboards, offline remixing and saved Prints recipes. The [v0.6.1 preview](https://github.com/loftwah/prints-desktop/releases/tag/v0.6.1) contains the earlier Linux and Windows archives. Each release includes SHA-256 checksums and platform evidence.
 
 | Platform | Run it | Verified |
 | --- | --- | --- |
@@ -97,7 +101,7 @@ Get the [v0.7.2 Apple Silicon preview](https://github.com/loftwah/prints-desktop
 | **Linux** · x64 or ARM64 | Extract the tarball and run `prints-desktop` in a graphical session. [Runtime prerequisites](CONTRIBUTING.md#platform-setup) | See the release for Debian graphical verification and x64 translation coverage. |
 | **Windows** · x64 | Extract the ZIP and open `Prints Desktop.exe`. | Unsigned x64 cross-build. Archive and embedded source checks passed. A Windows desktop launch is unverified. |
 
-If Gatekeeper blocks the Mac ZIP, build the `v0.7.2` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
+If Gatekeeper blocks the Mac ZIP, build the `v0.7.3` tag with the free Xcode command-line tools and Rust, or try the contact sheet in your browser. A local build needs no Apple Developer Program membership. [Install guide and exact build commands](https://prints.loftwah.com/guide#install)
 
 [Windows desktop verification](https://github.com/loftwah/prints-desktop/issues/7) · [Public download counts](https://prints.loftwah.com/downloads) · [v0.4.1 benchmark baseline](docs/preview-benchmark.md)
 

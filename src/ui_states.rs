@@ -270,3 +270,91 @@ macro_rules! window {
 
 window!(minimum_dark, (940., 660.), false);
 window!(default_light, (1350., 830.), true);
+
+#[test]
+fn copy_selected_still_and_preserve_clipboard_on_refusal() {
+    let mut app = AppTest::new((940., 660.), false);
+    let board = rune::clipboard::memory();
+    app.0.use_clipboard(&board);
+    app.click("preview");
+    app.check(&["copy-image"], &[]);
+    let index = app.0.state.selected.unwrap();
+    let picture = app.0.state.original(&app.0.state.assets[index]).unwrap();
+    picture.image.wait().unwrap();
+    let (w, h, rgba) = picture.image.to_rgba().unwrap();
+    app.click("copy-image");
+    let content = board.content().unwrap();
+    let image = content.image().unwrap();
+    assert_eq!(image.size(), (w, h));
+    assert_eq!(
+        image::load_from_memory(image.png())
+            .unwrap()
+            .to_rgba8()
+            .as_raw(),
+        &rgba
+    );
+    assert!(content.text().is_empty() && content.files().is_empty());
+    app.0.frame(1. / 60.);
+    assert_eq!(app.0.state.status, "Image copied.");
+    let revision = board.revision();
+    app.click("next-print");
+    assert_ne!(app.0.state.selected, Some(index));
+    app.0
+        .state
+        .original(&app.0.state.assets[app.0.state.selected.unwrap()])
+        .unwrap()
+        .image
+        .wait()
+        .unwrap();
+    board.fail_writes(Some("test refusal"));
+    app.key(Key::Command('c'));
+    app.0.frame(1. / 60.);
+    assert_eq!(board.revision(), revision);
+    assert!(app.0.state.status.starts_with("Couldn’t copy"));
+    board.fail_writes(None);
+    let index = app.0.state.selected.unwrap();
+    let identity: Identity=serde_json::from_str(r#"{"origin":"https://fixture.invalid","installation":"prints","computer":"one","output":"art","created_at":42}"#).unwrap();
+    app.0.state.assets[index].original = Original::Hosted {
+        identity: identity.clone(),
+        picture: None,
+    };
+    app.key(Key::Command('c'));
+    app.0.frame(1. / 60.);
+    assert_eq!(board.revision(), revision);
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    let pixels = image::RgbaImage::from_raw(2, 1, vec![0, 0, 0, 0, 255, 0, 0, 128]).unwrap();
+    pixels
+        .write_to(&mut encoded, image::ImageFormat::Png)
+        .unwrap();
+    let picture = Picture::new(
+        encoded.into_inner().into(),
+        app.0.state.cache.as_ref().unwrap(),
+    );
+    picture.image.wait().unwrap();
+    app.0.state.assets[index].original = Original::Hosted {
+        identity,
+        picture: Some(picture),
+    };
+    app.key(Key::Command('c'));
+    app.0.frame(1. / 60.);
+    let copied = board.content().unwrap();
+    assert_eq!(
+        image::load_from_memory(copied.image().unwrap().png())
+            .unwrap()
+            .to_rgba8(),
+        pixels
+    );
+    assert!(copied.text().is_empty() && copied.files().is_empty());
+}
+
+#[test]
+fn oversized_and_corrupt_originals_cannot_be_copied() {
+    let cache = ImageCache::new(Arc::new(|| {}));
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(8193, 1)
+        .write_to(&mut encoded, image::ImageFormat::Png)
+        .unwrap();
+    for bytes in [encoded.into_inner(), b"\x89PNG\r\n\x1a\ninvalid".to_vec()] {
+        assert!(Picture::new(bytes.into(), &cache).image.wait().is_err());
+    }
+}

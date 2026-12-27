@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const PIN: &str = "e725e066548688ad1bb1f38ce64ae73f06ec0968";
+const PIN: &str = "45e2375524e64ba4b45ea3f1800056c8a6774f91";
 const DEFAULT: &str = if cfg!(target_os = "macos") {
     "metal"
 } else {

@@ -1,6 +1,6 @@
 [package]
 name = "prints-desktop"
-version = "0.7.2"
+version = "0.7.3"
 edition = "2024"
 license = "MIT"
 
@@ -22,7 +22,7 @@ rpassword = { version = "7", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 url = { version = "2", optional = true }
-rune = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968", features = ["native-file-dialog", "tooling"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91", features = ["native-file-dialog", "tooling"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
@@ -34,14 +34,14 @@ keyring = { version = "3.6.3", default-features = false, features = ["windows-na
 keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "e725e066548688ad1bb1f38ce64ae73f06ec0968" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
 
 [profile.dev]
 debug = 0

@@ -40,6 +40,12 @@ use rune::{
 
 const APP_ID: &str = "com.loftwah.prints-desktop";
 const MAX_IMPORT: u64 = 24 * 1024 * 1024;
+// Both lanes check the source dimensions before allocating decoded pixels.
+// Keep the existing independent byte limits on imports and Oyster transfers.
+const DECODE_LIMITS: rune::ImageLimits = rune::ImageLimits::new()
+    .with_max_side(8192)
+    .with_max_pixels(64_000_000)
+    .with_max_alloc(256 * 1024 * 1024);
 const CONTACT_PAGE_SIZE: usize = 12;
 
 struct Study {
@@ -124,7 +130,7 @@ struct Picture {
 impl Picture {
     fn new(bytes: Arc<[u8]>, cache: &ImageCache) -> Self {
         Self {
-            image: cache.load(bytes.clone()),
+            image: cache.load_with_limits(bytes.clone(), DECODE_LIMITS),
             bytes,
         }
     }
@@ -337,6 +343,7 @@ struct Studio {
     draft_shortlist: Vec<usize>,
     search: Search,
     status: String,
+    copy_sequence: u64,
     prefs: Prefs,
     cache: Option<Arc<ImageCache>>,
     local_images: local_images::LocalImages,
@@ -413,6 +420,7 @@ impl Studio {
             draft_shortlist: Vec::new(),
             search: Search::default(),
             status: String::new(),
+            copy_sequence: 0,
             prefs,
             cache: None,
             local_images: local_images::LocalImages::default(),
@@ -2533,6 +2541,55 @@ fn workspace(s: &Studio, p: Ink) -> El {
     body.child(footer)
 }
 
+fn copyable(s: &Studio) -> Result<&Image, &'static str> {
+    let asset = s
+        .selected
+        .and_then(|i| s.assets.get(i))
+        .filter(|asset| asset.available())
+        .ok_or("Open an available original first.")?;
+    let image = s
+        .original(asset)
+        .map(|p| &p.image)
+        .filter(|i| i.is_ready())
+        .ok_or("Wait for the original to finish loading.")?;
+    if image.error().is_some() {
+        return Err("This original could not be decoded.");
+    }
+    if image.is_animated() {
+        return Err("Copy Image works with still images. Export the original for animation.");
+    }
+    Ok(image)
+}
+
+fn copy_image(s: &mut Studio, tx: &mut Tx) {
+    let image = match copyable(s) {
+        Ok(image) => image.clone(),
+        Err(reason) => {
+            s.status = reason.into();
+            return;
+        }
+    };
+    s.copy_sequence = s.copy_sequence.wrapping_add(1);
+    let request = s.copy_sequence;
+    let id = image.id();
+    s.status = "Copying image…".into();
+    tx.copy_image_then(&image, move |s: &mut Studio, result, _| {
+        // Never report a delayed result against a different print.
+        if s.screen == Screen::Preview
+            && s.copy_sequence == request
+            && copyable(s).is_ok_and(|i| i.id() == id)
+            && s.status == "Copying image…"
+        {
+            s.status = if result.is_ok() {
+                "Image copied."
+            } else {
+                "Couldn’t copy the image. Try again."
+            }
+            .into();
+        }
+    });
+}
+
 fn fullscreen(s: &Studio, p: Ink) -> El {
     let Some(asset) = s.selected.and_then(|i| s.assets.get(i)) else {
         return workspace(s, p);
@@ -2557,6 +2614,18 @@ fn fullscreen(s: &Studio, p: Ink) -> El {
             .child(action("next-print", "Next", p, false, |s, _| s.step(1)))
             .child(export_action(s, "export-preview", p));
     }
+    controls = controls.child(action("copy-image", "Copy Image", p, false, copy_image));
+    let mut stage = viewer::stage(
+        &s.viewer,
+        s.original(asset).map(|picture| &picture.image),
+        asset.available(),
+        p,
+        0,
+    );
+    if let Ok(image) = copyable(s) {
+        // Copy pixels only. No file path, address or second export flow.
+        stage = stage.image_menu(rune::ImageMenu::new(image));
+    }
     col()
         .key("full-view")
         .w_full()
@@ -2577,13 +2646,7 @@ fn fullscreen(s: &Studio, p: Ink) -> El {
                 .child(viewer::controls(&s.viewer, p, s.viewer.active(), false))
                 .child(close),
         )
-        .child(el().w_full().grow(1.0).shrink().child(viewer::stage(
-            &s.viewer,
-            s.original(asset).map(|picture| &picture.image),
-            asset.available(),
-            p,
-            0,
-        )))
+        .child(el().w_full().grow(1.0).shrink().child(stage))
         .child(
             controls.child(
                 label(
@@ -2860,6 +2923,7 @@ fn keyboard(s: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('f') if matches!(s.screen, Screen::Workspace | Screen::Preview) => {
             s.focus_search(tx);
         }
+        Key::Command('c') if s.screen == Screen::Preview => copy_image(s, tx),
         Key::Command('o') => file_open(s, tx),
         Key::Command('s') if s.screen == Screen::Draft => s.save_draft(),
         Key::Command('s') if matches!(s.screen, Screen::Workspace | Screen::Preview) => {

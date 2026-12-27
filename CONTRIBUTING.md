@@ -82,3 +82,13 @@ For a portable release, set `PRINTS_SOURCE_REVISION` to the reviewed Git commit 
 A successful build proves that target compiled. Record any real or virtual desktop launches, signing, and what remains unverified in the release notes. Compare the final archive against its SHA-256 file before using it.
 
 [Desktop workspace design](docs/native-workspace.md) · [Oyster transport and verification](docs/oyster.md) · [Artwork provenance](assets/README.md)
+
+## Compare a Rune or Oyster change
+
+Run `python3.11 scripts/compare-upstream.py` to compare this checkout’s Cargo manifest and lock with the [saved pins](docs/compatibility.json). The default reads local files only. It prints the previous release, the frozen candidate, their source diff, the decisions and the checks to repeat. Exit 0 means the supplied inputs agree, 1 requests review and 2 means the comparison could not finish. The last good record stays intact.
+
+- Add `--rune /path/to/rune --revision FULL_COMMIT` to inspect the patch list at a local Rune commit. Run its reviewed `scripts/check_rune_pins.py --rune-manifest /path/to/rune/Cargo.toml` against the same revision after updating every pin and Cargo.lock together.
+- Add `--watch watch.json` for the JSON snapshot from [Composer #1386](https://github.com/loftwah/app-composer/issues/1386), or `--contract contract.json` for a reviewed projection matching the record’s `contract` field. Source changes need review even when the method names match. Keep keys and customer data out of both inputs.
+- Run `python3.11 scripts/test-compare-upstream.py` to exercise the comparison. Use the recorded checks on an isolated build. Repeat the affected checks with PRINTS_BINARY pointing at the downloaded package before recording a release result in [#39](https://github.com/loftwah/prints-desktop/issues/39).
+
+The viewer keeps its own linked cameras so Fit and 100% retain separate geometry for each print. Rune handles context menus, clipboard encoding and decode limits. The renderer keeps its defaults pending a measured benefit from different pacing or colour settings. Newer Rune inspector and remote media changes require a fresh check if Prints starts using those routes. Oyster transfers currently use the app’s bounded reader. Rune receives image bytes.

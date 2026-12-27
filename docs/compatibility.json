@@ -1,0 +1,35 @@
+{
+  "release": {
+    "tag": "v0.7.2",
+    "source": "4e2859b16d8e01294ad313f9542591eb82dcec40",
+    "platform": "macos-arm64",
+    "sha256": "e790fc3a3dff57359b643c88d33eaae104e824ee1d201f174e52fcd219a50585",
+    "rune": "e725e066548688ad1bb1f38ce64ae73f06ec0968"
+  },
+  "qualified": {
+    "revision": "45e2375524e64ba4b45ea3f1800056c8a6774f91",
+    "patches": ["accesskit_atspi_common", "accesskit_macos", "accesskit_windows", "naga", "parley_engine", "sctk-adwaita", "wgpu-hal", "winit"]
+  },
+  "checked": "2026-12-27",
+  "consumer": "prints-desktop 0.7.3 candidate on Apple Silicon",
+  "evidence": "https://github.com/loftwah/prints-desktop/issues/39",
+  "watch": {
+    "rune": "a100aaa3eccaf52a2f2d80e982a08c2139c0252d",
+    "prints": "e5302b20c055c213d7045659c6a7e6e72991d315",
+    "oyster": "d058ce2bda3405f5fe5a5e24c0d6e53745aebc84"
+  },
+  "contract": {
+    "required": ["listOutputs", "getOutput", "openOutput"],
+    "optional": ["listFolders", "listModels"],
+    "scope": "apps.read",
+    "transfer": ["printId", "byteOffset", "byteLength"]
+  },
+  "host": "Loopback fixtures only. Prints 0.30.6 and Oyster 0.99.3 are source observations. Published and installed versions unknown.",
+  "checks": ["cargo test --locked --release", "python3 scripts/check-inspection.py", "python3 scripts/check-local-library.py", "python3 scripts/check-connected-workspace.py --catalogue-retry", "python3 scripts/check-connected-workspace.py --revoked"],
+  "decisions": [
+    {"key":"rune@45e2375524e64ba4b45ea3f1800056c8a6774f91:copy-image:prints-desktop","owner":"#27","decision":"adopt","reason":"Copy loaded pixels without another download. Recheck if the image or clipboard backend changes."},
+    {"key":"rune@a100aaa3eccaf52a2f2d80e982a08c2139c0252d:backend:prints-desktop","owner":"#40","decision":"defer","reason":"The newer source removes the patch set. Recheck before enabling inspector sockets or Rune remote media."},
+    {"key":"prints@e5302b20c055c213d7045659c6a7e6e72991d315:creation:prints-desktop","owner":"#6","decision":"block","reason":"No verified native generation authority. Keep web creation until scoped dispatch and recovery are demonstrated."},
+    {"key":"oyster@d058ce2bda3405f5fe5a5e24c0d6e53745aebc84:catalogue:prints-desktop","owner":"#29","decision":"defer","reason":"Preserve root browsing when optional methods fail. Check the installation on the next authorised host read."}
+  ]
+}
