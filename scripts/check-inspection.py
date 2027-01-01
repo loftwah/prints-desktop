@@ -22,6 +22,8 @@ with TemporaryDirectory(prefix="prints-inspection-") as root:
     profile = Path(root) / "profile"
     original = ROOT / "assets/archive/higher-than-before.jpg"
     target = Path(root) / "export.jpg"
+    run("print-7", "keep-with-draft", expect=["Selected Release Poster", "live-polite", "Kept with draft."])
+    run("keep-with-draft", "print-6", expect=["Selected Higher Than Before"], absent=["Kept with draft."])
     run("theme", "inspector-toggle", expect=["Dark appearance", "Show details"])
     run("inspector-toggle", "featured-image", "next-print", expect=["Release Poster", "close-preview"])
     run("preview", "viewer-zoom-in", "viewer-100", {"type": "key", "name": "Right"},

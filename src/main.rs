@@ -1735,6 +1735,16 @@ fn label(value: impl Into<String>, size: f32, weight: f32, color: Color) -> El {
         .color(color)
 }
 
+// Keep keyboard hints quiet when a status clears. AccessKit on macOS reads
+// the live node's label, so expose feedback as a status, not static text.
+fn inspection_feedback(message: &str, hint: &str, size: f32, weight: f32, color: Color) -> El {
+    if message.is_empty() {
+        label(hint, size, weight, color)
+    } else {
+        label(message, size, weight, color).role("status")
+    }
+}
+
 fn action(
     key: &str,
     name: &str,
@@ -2494,7 +2504,12 @@ fn workspace(s: &Studio, p: Ink) -> El {
             .shrink()
             .min_w(0.0)
             .gap(3.0)
-            .child(label(&asset.title, 19.0, 620.0, p.primary).truncate())
+            .child(
+                label(&asset.title, 19.0, 620.0, p.primary)
+                    .role("status")
+                    .label(format!("Selected {}", asset.title))
+                    .truncate(),
+            )
             .child(label(comparison::caption(s, asset), 12.0, 450.0, p.muted).truncate()),
     );
     if let Some(compare) = comparison::control(s, asset, p) {
@@ -2562,12 +2577,9 @@ fn workspace(s: &Studio, p: Ink) -> El {
         .gap(8.0)
         .items_center()
         .child(
-            label(
-                if s.status.is_empty() {
-                    "Arrow keys to browse  ·  Enter for full view"
-                } else {
-                    &s.status
-                },
+            inspection_feedback(
+                &s.status,
+                "Arrow keys to browse  ·  Enter for full view",
                 11.0,
                 500.0,
                 p.muted,
@@ -2749,6 +2761,8 @@ fn fullscreen(s: &Studio, p: Ink) -> El {
                 .items_center()
                 .child(
                     label(&asset.title, 22.0, 640.0, p.primary)
+                        .role("status")
+                        .label(format!("Selected {}", asset.title))
                         .grow(1.0)
                         .truncate(),
                 )
@@ -2758,10 +2772,9 @@ fn fullscreen(s: &Studio, p: Ink) -> El {
         .child(el().w_full().grow(1.0).shrink().child(stage))
         .child(
             controls.child(
-                label(
-                    if !s.status.is_empty() {
-                        &s.status
-                    } else if connected {
+                inspection_feedback(
+                    &s.status,
+                    if connected {
                         "From your connected Prints library  ·  Esc to close"
                     } else {
                         "Arrow keys to browse  ·  Esc to close"
